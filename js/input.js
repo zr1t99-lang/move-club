@@ -13,14 +13,15 @@ const KEYS = [
   { L: 'ArrowLeft', R: 'ArrowRight', U: 'ArrowUp', D: 'ArrowDown', a: 'KeyK', b: 'KeyL', m: 'Enter' },
 ];
 export class Slot {
-  constructor(i) { this.i = i; this.q = []; this.lean = 0; this.crouch = 0; this.block = 0; this.arms = null; this.seen = false; this.cam = false; this.body = new Body(); this.mouse = false; this.log = {}; this.hand = 'R'; }
+  constructor(i) { this.i = i; this.q = []; this.lean = 0; this.crouch = 0; this.block = 0; this.arms = null; this.seen = false; this.cam = false; this.body = new Body(); this.mouse = false; this.log = {}; this.hand = 'R'; this.move = null; this.card = -1; this.ck = this.dx = this.dz = 0; this.mx = null; }
   push(e) { const k = e.cam ? e.t + (e.d || '') : 0; if (k) { this.log[k] = (this.log[k] || 0) + 1; if (e.t === 'swing' || e.t === 'bowl') this.last = e.side; } this.q.push(e); if (this.q.length > 12) this.q.shift(); }
   take() { const q = this.q; this.q = []; return q; }
   clear() { this.q.length = 0; }
   // the real arms, smoothed between camera frames; e = where the elbow points
   follow(dt) {
-    const on = this.cam && this.seen && this.body.n; if (!on) { this.arms = null; return; } const k = this.arms ? 1 - Math.exp(-dt * 34) : 1, A = this.arms || (this.arms = { L: new V3(), R: new V3(), eL: new V3(), eR: new V3() });
+    const on = this.cam && this.seen && this.body.n; if (!on) { this.arms = this.move = null; return; } const k = this.arms ? 1 - Math.exp(-dt * 34) : 1, A = this.arms || (this.arms = { L: new V3(), R: new V3(), eL: new V3(), eR: new V3() });
     for (const s of ['L', 'R']) { const a = this.body.A[s], r = a.r, e = a.el; A[s].lerp(T1.set(r[0], r[1], r[2]).multiplyScalar(ARM), k); A['e' + s].lerp(T1.set(e[0], e[1], e[2]).multiplyScalar(ARM), k); }
+    const b = this.body.M, m = this.move || (this.move = { fL: new V3(b.f[0], b.f[1], b.f[2]).multiplyScalar(ARM), fR: new V3(b.f[3], b.f[4], b.f[5]).multiplyScalar(ARM) }); for (const n of ['x', 'y', 'z', 'roll', 'yaw', 'hip', 'bend', 'hz', 'hy', 'hx', 'leg']) { const v = b[n] * (n === 'x' || n === 'y' || n === 'z' ? ARM : 1); m[n] = m[n] === undefined ? v : m[n] + (v - m[n]) * k; } m.fL.lerp(T1.set(b.f[0], b.f[1], b.f[2]).multiplyScalar(ARM), k); m.fR.lerp(T1.set(b.f[3], b.f[4], b.f[5]).multiplyScalar(ARM), k);
   }
 }
 
@@ -88,9 +89,9 @@ export class Input {
   update(dt) {
     this.t += dt; this.pads(); this.track(); const D = this.down, k = 1 - Math.exp(-dt * 13);
     for (let i = 0; i < this.n; i++) {
-      const s = this.slots[i]; s.follow(dt); let x = 0, c = 0, b = 0; KEYS.forEach((m, j) => { if (this.n > 1 && j !== i) return; x += (D.has(m.R) ? 1 : 0) - (D.has(m.L) ? 1 : 0); c = Math.max(c, D.has(m.D) ? 1 : 0); b = Math.max(b, D.has(m.U) ? 1 : 0); });
-      for (let j = 0; j < 2; j++) { const g = this.gp[j]; if (!g.on || (this.n > 1 && j !== i)) continue; x += g.x; c = Math.max(c, g.y > 0.5 ? 1 : 0); b = Math.max(b, g.block || g.y < -0.5 ? 1 : 0); }
-      x = clamp(x, -1, 1); s.keys = x || c || b; if (!s.keys && this.n < 2 && this.t - this.mt < 3 && !(s.cam && s.seen)) x = clamp((this.mx - 0.5) * 2.6, -1, 1);
+      const s = this.slots[i]; s.follow(dt); let x = 0, c = 0, b = 0, st = 0; KEYS.forEach((m, j) => { if (this.n > 1 && j !== i) return; st |= D.has(m.m) ? 1 : 0; x += (D.has(m.R) ? 1 : 0) - (D.has(m.L) ? 1 : 0); c = Math.max(c, D.has(m.D) ? 1 : 0); b = Math.max(b, D.has(m.U) ? 1 : 0); });
+      for (let j = 0; j < 2; j++) { const g = this.gp[j]; if (!g.on || (this.n > 1 && j !== i)) continue; x += g.x; c = Math.max(c, g.y > 0.5 ? 1 : 0); b = Math.max(b, g.block || g.y < -0.5 ? 1 : 0); st |= g.b?.[0] ? 1 : 0; }
+      x = clamp(x, -1, 1); s.dx = x; s.dz = b - c; const cd = st ? 4 : b ? 1 : c ? 3 : x < -0.3 ? 0 : x > 0.3 ? 2 : -1; if (cd >= 0) s.card = cd; s.ck += ((cd >= 0 ? 1 : 0) - s.ck) * (1 - Math.exp(-dt * 14)); /* keys held down: where to go, or which shape to make */ s.keys = x || c || b; if (!s.keys && this.n < 2 && this.t - this.mt < 3 && !(s.cam && s.seen)) s.mx = x = clamp((this.mx - 0.5) * 2.6, -1, 1); else s.mx = null;
       if (s.cam && s.seen && !s.keys) { s.lean = s.body.lean; s.crouch = s.body.crouch; s.block = s.body.block; } else { s.lean += (x - s.lean) * k; s.crouch += (c - s.crouch) * k; s.block += (b - s.block) * k; }
     }
   }

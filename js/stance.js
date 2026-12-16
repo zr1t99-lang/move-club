@@ -41,7 +41,7 @@ export class Stance {
   }
   // ---------------------------------------------------------------- during the game
   remind(q, dt, v) {
-    const s = q.slot; if (s.seen) q.seen = true; if (!q.seen || s.keys) { q.bad = 0; q.a = 0; this.say(q.i, '', ''); return; } const pl = s.body.place(this.tx(q.i, this.P.length), true), st = s.seen || pl === 'close' ? pl : 'none', side = st === 'left' || st === 'right'; if (st !== 'ok') { q.bad = Math.min(1.2, q.bad + dt * (side ? 0.6 : 1)); q.st = st; } else q.bad = Math.max(0, q.bad - dt * 2.2);
+    const s = q.slot; if (s.seen) q.seen = true; if (!q.seen || s.keys) { q.bad = 0; q.a = 0; this.say(q.i, '', ''); return; } const pl = s.body.place(this.tx(q.i, this.P.length), true, this.g.id === 'tennis' ? (this.P.length > 1 ? 0.06 : 0.14) : 0), st = s.seen || pl === 'close' ? pl : 'none', side = st === 'left' || st === 'right'; if (st !== 'ok') { q.bad = Math.min(1.2, q.bad + dt * (side ? 0.6 : 1)); q.st = st; } else q.bad = Math.max(0, q.bad - dt * 2.2);
     if (q.bad > 0.8) q.on = true; if (q.bad < 0.3) q.on = false; q.a += ((q.on ? 1 : 0) - q.a) * (1 - Math.exp(-dt * 10)); if (q.a > 0.02) { this.x.globalAlpha = q.a; this.draw(q, v, 0.23, 0.33, false, 0, false); this.x.globalAlpha = 1; } this.say(q.i, q.on ? SAY[q.st] : '', ''); const e = this.tips[q.i].style; e.left = v.x + v.w / 2 + 'px'; e.top = v.y + v.h * 0.4 + 'px';
   }
   // ---------------------------------------------------------------- the figure

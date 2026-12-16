@@ -1,7 +1,7 @@
 // Shared match flow: intro sweep -> countdown -> play -> finale -> result.
 import * as THREE from 'three';
 import { Sparks, Cam, disposeScene, damp, clamp } from '../world.js';
-import { Actor } from '../anim.js';
+import { Actor, Pose } from '../anim.js';
 import { sfx, music, crowdLevel } from '../audio.js';
 import { randomLook } from '../avatar.js';
 
@@ -23,7 +23,9 @@ export class Game {
   }
   actor(look) { const a = new Actor(look, this.scene); this.actors.push(a); return a; }
   // true while the camera sees this player: the character then copies the real arms
-  live(f) { const s = f.slot; return !!(s && s.cam && s.seen && s.arms && this.st !== 'end'); }
+  live(f) { const s = f.slot; return !!(s && s.cam && s.seen && s.arms && s.move); }
+  // a person standing free: the camera copies all of them, keys hold shapes. The game itself never moves them
+  own(f, dt, o) { const A = f.act, s = f.slot; Pose.free(A.p, this.T + f.i * 2, s); f.ok = damp(f.ok || 0, this.live(f) ? 1 : 0, 12, dt); if (f.ok > 0.01 && s.arms && s.move) { A.body(s.move, f.ok, o); A.arms(s.arms, f.ok * 0.97); } return f.ok; }
   slot(i) { return this.att ? null : this.P[i]?.slot || null; }
   begin() { // called once the scene is ready to be shown
     if (this.att) { this.st = 'play'; this.start?.(); return; } this.hud.reset(this.n, this.P); this.ui?.(); music(this.song || this.id); crowdLevel(this.noise || 0); this.hud.root.classList.add('pre');

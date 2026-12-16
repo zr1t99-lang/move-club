@@ -9,7 +9,7 @@ import { h, esc, num } from '../hud.js';
 const D = 1.02, ring = 2.75;
 export class Boxing extends Game {
   constructor(ctx, o) {
-    super(ctx, o); this.id = 'boxing'; this.noise = 0.035; this.need = this.quick ? 1 : 2; this.len = this.quick ? 60 : 60; this.round = 1; this.time = this.len; this.build(); const R = rival(o.level || 0);
+    super(ctx, o); this.id = 'boxing'; this.endWait = 0.5; this.noise = 0.035; this.need = this.quick ? 1 : 2; this.len = this.quick ? 60 : 60; this.round = 1; this.time = this.len; this.build(); const R = rival(o.level || 0);
     const who = [this.P[0], this.P[1] || { name: R.name, look: R.look, color: '#19c7c0' }]; this.F = who.map((p, i) => this.fighter(p, i)); this.F[0].foe = this.F[1]; this.F[1].foe = this.F[0]; this.resetRound(); this.cams[0].snap(new V3(4.4, 2.6, 4.4), new V3(0, 0.9, 0)); this.cams[1].snap(new V3(-4.4, 2.6, -4.4), new V3(0, 0.9, 0)); this.L = o.level || 0;
   }
   fighter(p, i) {
@@ -89,8 +89,8 @@ export class Boxing extends Game {
       const dir = f.i ? 1 : -1, sx = f.i ? -1 : 1; f.x = damp(f.x, f.lean * 0.13 * sx, 12, dt);
       if (f.down) { f.down += dt; const k = ease(f.down / 0.75); Pose.down(A.p, this.T); A.blend(dt, 7); A.a.body.rotation.x = -1.5 * k; A.a.body.position.y = 0.1 * k + Math.sin(Math.min(1, f.down / 0.75) * Math.PI) * 0.16; A.root.position.set(f.x, 0, -dir * (D / 2 + 0.25 * k)); }
       else {
-        const won = (this.st === 'round' || this.st === 'end') && this.winR === f; if (this.st === 'intro' || this.st === 'count') Pose.box(A.p, { ...S, lean: 0 }); else if (won && this.stT > 0.5) (this.st === 'end' ? Pose.cheer : Pose.fist)(A.p, this.T); else if ((this.st === 'round' || this.st === 'end') && this.winR && !won) Pose.sad(A.p, this.T); else { Pose.box(A.p, S); f.lk = damp(f.lk || 0, this.live(f) && !f.hits.length ? 0.92 * (1 - 0.5 * f.block) : 0, f.hits.length ? 40 : 14, dt); if (f.lk > 0.01) A.arms(s.arms, f.lk); }
-        A.blend(dt, f.hits.length || f.hurt > 0.5 ? 38 : f.lk > 0.5 ? 30 : 16); const turn = 0; if (this.st === 'end' && this.winR && !won) A.root.position.set(0.95, 0, dir * (D / 2 + 1.0)); else A.root.position.set(f.x, 0, -dir * D / 2); A.root.rotation.y = this.st === 'end' && this.winR && !won ? (f.i ? Math.PI : 0) : damp(A.root.rotation.y, (f.i ? 0 : Math.PI) - (turn && !f.i ? Math.PI * 0.8 : 0), 4, dt);
+        const won = (this.st === 'round' || this.st === 'end') && this.winR === f; const done = this.st === 'round' || this.st === 'end'; if (f.slot && (this.st === 'end' || (done && this.stT > 0.4))) this.own(f, dt, { legs: 0.6 }); else if (!f.slot && (this.st === 'intro' || this.st === 'count')) Pose.box(A.p, { ...S, lean: 0 }); else if (won && this.stT > 0.5) (this.st === 'end' ? Pose.cheer : Pose.fist)(A.p, this.T); else if (done && this.winR && !won) Pose.sad(A.p, this.T); else { S.still = f.lk || 0; f.ok = f.lk; Pose.box(A.p, S); f.lk = damp(f.lk || 0, this.live(f) && !f.hits.length ? 0.92 * (1 - 0.5 * f.block) : 0, f.hits.length ? 40 : 14, dt); if (f.lk > 0.01 && s.move) { A.body(s.move, f.lk, { legs: 0, roll: 0.25, turn: 0.7, bend: 0.6, y: s.move.y > 0 ? 1 : 0.4 }); A.arms(s.arms, f.lk); } }
+        A.blend(dt, f.hits.length || f.hurt > 0.5 ? 38 : f.lk > 0.5 ? 30 : 16); const turn = 0; A.root.position.set(f.x, 0, -dir * D / 2); A.root.rotation.y = damp(A.root.rotation.y, (f.i ? 0 : Math.PI) - (turn && !f.i ? Math.PI * 0.8 : 0), 4, dt);
       }
       const fx = f.hits[0]; f.trail.forEach((t, k) => { const x = f.hits.find((q) => q.side === (k ? 'R' : 'L')); f['tp' + k] = damp(f['tp' + k] || 0, x && x.t < 0.2 ? (x.sup ? 2 : 0.8) : 0, 22, dt); t.update(A.a.wPos(k ? 'handR' : 'handL', new V3()), this.cams[0].c, f['tp' + k]); if (x?.sup) { const p = t.pts[0]; this.sparks.add({ x: p.x, y: p.y, z: p.z, size: 0.2, color: f.p.color, k: 3, life: 0.25, vy: 0.4 }); } }); void fx;
     }
@@ -103,10 +103,10 @@ export class Boxing extends Game {
     for (let i = 0; i < this.n; i++) {
       const f = this.F[i], o = f.foe, d = i ? 1 : -1, c = this.cams[i], w = this.st === 'round' || this.st === 'end'; // own right of the fighter in world x
       const rx = i ? -1 : 1, close = f.hits.some((x) => x.sup) ? 0.35 : 0; let p = new V3(f.x * 0.55 + rx * 1.22, 1.84 - f.crouch * 0.1, -d * (D / 2 + 1.5 - close)), l = new V3(o.x * 0.3 - rx * 0.04, 1.0 - f.crouch * 0.06, d * 0.16);
-      if (w) { const W = this.winR || f, wd = W.i ? 1 : -1, t = this.T * 0.22 + i * 1.5; if (this.st === 'end') { p = new V3((W.i ? -1 : 1) * 0.6 + Math.sin(t) * 0.3, 1.3, wd * 1.75 - wd * D / 2); l = new V3(0, 1.08, -wd * D / 2);  } else { p = new V3(2.5 * rx, 1.5, -d * 1.7); l = new V3(0, 0.85, 0); } }
+      if (w) { const W = this.winR || f, wd = W.i ? 1 : -1, t = this.T * 0.22 + i * 1.5; void W; void wd; void t; p = new V3(2.5 * rx, 1.5, -d * 1.7); l = new V3(0, 0.85, 0); }
       c.to(p, l, dt, w ? 2.4 : 7);
     }
   }
   score(w) { const pts = (f) => Math.round(f.dealt * 10 + f.wins * 500 + (f.kos || 0) * 300 + f.best * 20); return { winner: w ? w.i : -1, scores: this.F.map(pts), stats: this.F.map((f) => [['لكمات ناجحة', f.landed], ['أطول كومبو', f.best], ['ضربات قاضية', f.kos || 0]]), names: this.F.map((f) => f.p.name) }; }
-  finale(r) { const f = this.F[r.winner]; if (f) { f.act.a.setFace('laugh'); f.act.a.setHands(true); this.winR = f; this.sparks.confetti(0, 3, 0, 180, 2.2); sfx.cheer(1); if (this.n > 1 || r.winner === 0) sfx.win(); else sfx.lose(); } for (const o of this.F) if (o !== f) { o.down = 0; o.act.a.body.rotation.x = 0; o.act.a.body.position.set(0, 0, 0); o.act.a.setFace('sad'); } }
+  finale(r) { const f = this.F[r.winner]; if (f) { f.act.a.setFace('laugh'); this.winR = f; this.sparks.confetti(0, 3, 0, 180, 2.2); sfx.cheer(1); if (this.n > 1 || r.winner === 0) sfx.win(); else sfx.lose(); } }
 }

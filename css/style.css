@@ -102,3 +102,5 @@ body.keys .foc,.hov,button:focus-visible,input:focus-visible{border-color:#fff!i
 #ptr{will-change:transform;filter:drop-shadow(0 2px 6px rgba(8,12,36,.55))}#ptr.on{width:68px;height:68px;margin:-34px}
 /* the camera picture never covers the dance cards or the standing check */
 body:has(.lane) #pip{bottom:calc(var(--u)*14.4)}body:has(.howto.chk) #pip{opacity:0}
+/* the last scene: the numbers stand beside the dancers */
+@media(min-aspect-ratio:1/1){.res.side{left:auto;right:calc(var(--u)*2.4);bottom:auto;top:50%;width:min(38%,38em);transform:translateY(-50%);animation:side .35s cubic-bezier(.2,.9,.3,1)}.res.side h2{font-size:calc(var(--u)*4)}.res.side .cards{grid-auto-flow:row}.res.side .acts{flex-wrap:wrap}}@keyframes side{from{transform:translate(20%,-50%);opacity:0}}

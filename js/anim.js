@@ -3,6 +3,8 @@
 import * as THREE from 'three';
 import { Avatar, makePose, copyPose, mixPose } from './avatar.js';
 
+const Q = new THREE.Quaternion(), Q1 = new THREE.Quaternion();
+
 const REST = makePose(), V = new THREE.Vector3(), U = new THREE.Vector3(), X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0);
 const S = Math.sin, C = Math.cos, clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 export const ease = (t) => { t = clamp(t); return t * t * (3 - 2 * t); };
@@ -35,7 +37,7 @@ export const Pose = {
 
   // ---------------------------------------------------------------- boxing. s: {t, lean, crouch, block, hits:[{side,kind,q}], hurt, hurtX, win, super}
   box(p, s) {
-    copyPose(p, REST); const t = s.t, bob = S(t * 5.2), b2 = C(t * 2.6), L = s.lean || 0, cr = s.crouch || 0, bl = s.block || 0;
+    copyPose(p, REST); const t = s.t, q0 = 1 - (s.still || 0), bob = S(t * 5.2) * q0, b2 = C(t * 2.6) * q0, L = s.lean || 0, cr = s.crouch || 0, bl = s.block || 0;
     p.hipR.y = -0.38; p.footL.set(0.135, Math.max(0, bob) * 0.012, 0.17); p.footR.set(-0.155, Math.max(0, -bob) * 0.012, -0.17); p.yawL = 0.1; p.yawR = -0.8; p.pitchR = 0.16;
     p.hip.set(b2 * 0.012 - L * 0.11, -0.058 + bob * 0.012, 0); p.spineR.x = 0.1; p.chestR.x = 0.07; p.spineR.z = L * 0.34; p.chestR.z = L * 0.16; p.headR.z = -L * 0.12; squat(p, cr * 0.27);
     reach(p, 'L', -0.055, 0.035 + bob * 0.008, 0.275); reach(p, 'R', 0.075, 0.03 - bob * 0.008, 0.215); p.poleL.set(0.5, -1, -0.35); p.poleR.set(-0.5, -1, -0.35);
@@ -93,17 +95,21 @@ export const Pose = {
     if (m === 0) { reach(p, 'L', 0.12, -0.16 + s * 0.06, 0.2 + h * 0.06); reach(p, 'R', -0.12, -0.16 - s * 0.06, 0.2 - h * 0.06); }
     else if (m === 1) { reach(p, 'L', 0.16, 0.1 + h * 0.12, 0.18); reach(p, 'R', -0.16, 0.1 - h * 0.12, 0.18); }
     else { p.chestR.y = h * 0.4; reach(p, 'L', 0.05 + h * 0.1, 0.02 + s * 0.05, 0.28); reach(p, 'R', -0.05 + h * 0.1, 0.02 - s * 0.05, 0.28); }
-    if (card >= 0 && k > 0) {
+    if (card >= 0 && k > 0) mixPose(p, Pose.shape(card, k), Math.min(1, k));
+    return p;
+  },
+  // one held shape: 0 left arm, 1 both up, 2 right arm, 3 down, 4 star
+  shape(card, k = 1) {
       const g = POSE_TMP; copyPose(g, REST); g.poleL.set(1, -0.4, -0.4); g.poleR.set(-1, -0.4, -0.4); g.footL.set(0.2, 0, 0.02); g.footR.set(-0.2, 0, 0.02); g.yawL = 0.45; g.yawR = -0.45; g.hip.y = -0.06;
       const side = card === 2 ? -1 : 1; // own left is +x
       if (card === 0 || card === 2) { const A = side > 0 ? 'L' : 'R', B = side > 0 ? 'R' : 'L'; g['hand' + A].set(side * 0.36, 0.2, 0.06); g['hand' + B].set(side * 0.2, 0.06, 0.26); g.hip.x = -side * 0.07; g.spineR.z = -side * 0.06; g.chestR.z = -side * 0.12; g.hipR.z = side * 0.1; g.headR.y = side * 0.5; g['foot' + B].x = -side * 0.3; g['pitch' + A] = 0.35; }
       if (card === 1) { g.handL.set(0.15, 0.385, 0.05); g.handR.set(-0.15, 0.385, 0.05); g.headR.x = -0.2; g.hip.y = -0.01; g.chestR.x = -0.08; }
       if (card === 3) { g.hip.y = -0.3; g.spineR.x = 0.34; g.handL.set(0.27, -0.2, 0.2); g.handR.set(-0.27, -0.2, 0.2); g.footL.x = 0.29; g.footR.x = -0.29; g.yawL = 0.8; g.yawR = -0.8; g.headR.x = -0.24; }
       if (card === 4) { const j = 0.2 * S(Math.min(1, k) * Math.PI * 0.5); g.hip.y = j; g.footL.set(0.33, j, 0); g.footR.set(-0.33, j, 0); g.pitchL = g.pitchR = 0.4; g.handL.set(0.34, 0.24, 0.04); g.handR.set(-0.34, 0.24, 0.04); }
-      mixPose(p, g, Math.min(1, k));
-    }
-    return p;
+      return g;
   },
+  // a person without a camera: stands still, and the keys they hold make the shapes
+  free(p, t, s) { Pose.idle(p, t); if (s && s.ck > 0.01 && s.card >= 0) mixPose(p, Pose.shape(s.card, 1), s.ck); return p; },
 
   // ---------------------------------------------------------------- ski. s: {t, turn, tuck, air, push}
   ski(p, s) {
@@ -128,8 +134,15 @@ export class Actor {
   snap() { copyPose(this.a.pose, this.p); this.a.update(0.016); }
   // copy the player's real arms, elbows included
   arms(arms, k, only) {
-    if (!arms) return; const p = this.p, yaw = p.hipR.y + p.spineR.y + p.chestR.y, pit = p.hipR.x + p.spineR.x + p.chestR.x;
-    for (const s of ['L', 'R']) { if (only && only !== s) continue; const a = arms[s]; reach(p, s, a.x, a.y, a.z, k); const l = a.length() || 1; U.copy(a).divideScalar(l); V.copy(arms['e' + s]); V.addScaledVector(U, -V.dot(U)); const m = V.length(), w = clamp((m - 0.02) / 0.05) * k; if (w > 0) { V.divideScalar(m).applyAxisAngle(Y, -yaw).applyAxisAngle(X, -pit * 0.8); p['pole' + s].normalize().lerp(V, w); } }
+    if (!arms) return; const p = this.p; Q.setFromEuler(p.hipR).multiply(Q1.setFromEuler(p.spineR)).multiply(Q1.setFromEuler(p.chestR)).invert(); // the arms hang on a chest that leans and turns
+    for (const s of ['L', 'R']) { if (only && only !== s) continue; const a = arms[s]; p['hand' + s].lerp(V.copy(a).applyQuaternion(Q), k); const l = a.length() || 1; U.copy(a).divideScalar(l); V.copy(arms['e' + s]); V.addScaledVector(U, -V.dot(U)); const m = V.length(), w = clamp((m - 0.02) / 0.05) * k; if (w > 0) { V.divideScalar(m).applyQuaternion(Q); p['pole' + s].normalize().lerp(V, w); } }
+  }
+  // and the rest of the body: lean, turn, bend, squat, hop, head, and the legs when the camera sees them. o: how much of each part
+  body(m, k = 1, o = {}) {
+    if (!m) return; const p = this.p, t = (o.turn ?? 1) * k, r = (o.roll ?? 1) * k, b = (o.bend ?? 1) * k, l = (o.legs ?? 1) * m.leg * k, tw = (m.yaw - m.hip) / 2;
+    p.hipR.y += m.hip * t; p.spineR.y += tw * t; p.chestR.y += tw * t; p.hipR.z += m.roll * 0.2 * r; p.spineR.z += m.roll * 0.45 * r; p.chestR.z += m.roll * 0.35 * r; p.spineR.x += m.bend * 0.6 * b; p.chestR.x += m.bend * 0.4 * b;
+    const hy = m.hy - m.yaw * (o.turn ?? 1), hz = m.hz - m.roll * (o.roll ?? 1); p.neckR.y += hy * 0.4 * k; p.headR.y += hy * 0.6 * k; p.neckR.z += hz * 0.4 * k; p.headR.z += hz * 0.6 * k; p.headR.x += m.hx * k;
+    const y = clamp(m.y, -0.34, 0.5) * (o.y ?? 1) * k; p.hip.y += y; if (y < 0) p.hip.z += y * 0.25 * (1 - l); for (const [s, f] of [['L', m.fL], ['R', m.fR]]) { const q = p['foot' + s]; if (l > 0.01) { V.set(clamp(f.x, s === 'L' ? -0.12 : -0.5, s === 'L' ? 0.5 : 0.12), q.y + Math.min(0.5, f.y), f.z); q.lerp(V, l); p['pitch' + s] += Math.min(0.7, f.y * 2) * l; p['yaw' + s] += m.hip * 0.7 * l; } if (y > 0) { q.y += y; p['pitch' + s] += Math.min(0.6, y * 3); } }
   }
   dispose() { this.a.dispose(); }
 }

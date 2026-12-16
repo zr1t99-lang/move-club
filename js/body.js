@@ -12,6 +12,7 @@ export class Pt {
     for (let i = 0; i < p.length; i++) this.v[i] += (p[i] - this.v[i]) * c; return this.v;
   }
 }
+const dz = (v, d) => Math.sign(v) * Math.max(0, Math.abs(v) - d);
 const THR = { punch: 1.8, swing: 3.1, bowl: 2.6 };
 // speed as the slope through the last few camera frames: one noisy frame can not look like a hit
 const slope = (H) => { const n = H.length, o = [0, 0, 0, 0]; if (n < 3) return o; let mt = 0; for (const h of H) mt += h.t / n; let d = 0; for (const h of H) d += (h.t - mt) ** 2; for (let j = 0; j < 4; j++) { let m = 0; for (const h of H) m += h.p[j] / n; for (const h of H) o[j] += (h.t - mt) * (h.p[j] - m); o[j] /= d || 1; } return o; };
@@ -21,10 +22,10 @@ export const GHOST = [0, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28];
 export class Body {
   constructor() { this.gain = { punch: 1, swing: 1, bowl: 1 }; this.reset(); }
   reset() {
-    this.base = null; this.n = null; this.g = {}; this.T = this.sw = 0; this.rs = []; this.lean = this.crouch = this.block = this.rise = 0; this.up = null; this.U = 0.54; this.F = 0.46; this.age = 0; this.cool = { sw: 0, bowl: 0, jump: 0 }; this.dirHeld = null; this.dirT = 0; this.dirNext = null; this.blockT = 0; this.learning = null; this.px = 0.5; this.vis = 0; this.pit = 0;
+    this.base = this.home = null; this.n = null; this.g = {}; this.M = { x: 0, z: 0, y: 0, roll: 0, yaw: 0, hip: 0, bend: 0, hz: 0, hy: 0, hx: 0, leg: 0, f: [0.3, 0, 0, -0.3, 0, 0] }; this.Tq = 0; this.tilt = 0; this.ft = new Pt(0.7, 1.6, 1.2, 0.2); this.fp = new Pt(0.4, 1.4, 0.8, 0.3); this.fd = new Pt(1.1, 1.5, 1.5, 0.1); this.fg = new Pt(1.3, 2.4, 1.5, 0.1); this.T = this.sw = 0; this.rs = []; this.lean = this.crouch = this.block = this.rise = 0; this.up = null; this.U = 0.54; this.F = 0.46; this.age = 0; this.cool = { sw: 0, bowl: 0, jump: 0 }; this.dirHeld = null; this.dirT = 0; this.dirNext = null; this.blockT = 0; this.learning = null; this.px = 0.5; this.vis = 0; this.pit = 0;
     this.fs = new Pt(1.6, 5); this.fh = new Pt(1.2, 4); this.A = {}; for (const s of ['L', 'R']) this.A[s] = { xy: new Pt(1.2, 2.2, 1.5, 0.1), z: new Pt(0.6, 2.6, 0.9, 0.5), e: new Pt(1.1, 1.3), H: [], q: [0, -1, 0], r: [0, -1, 0], rv: [0, 0, 0], v: [0, 0, 0], el: [0, -0.5, -0.1], last: null, bad: 0, armed: true, peak: 0, ext: 1, cool: 0, low: 9, vis: 0, sp: 0, mu: 0.4, mf: 0.4 };
   }
-  calibrate() { this.base = null; }
+  calibrate() { this.base = this.home = null; }
   learn(kind) { if (kind) this.gain[kind] = 1; this.learning = kind ? { kind, t: -1, peak: 0 } : null; }
   // n: picture landmarks 0..1 (x mirrored), w: world landmarks in metres, asp: picture width / height
   update(n, w, dt, slot, asp = 4 / 3) {
@@ -37,9 +38,10 @@ export class Body {
     if (!this.base) this.base = { x: S[0], y: S[1], th: this.T, sw: this.sw, a: ang, p: pit, n: 0 }; const B = this.base; if (B.n < 24) { B.n++; const k = 1 / B.n; B.x += (S[0] - B.x) * k; B.y += (S[1] - B.y) * k; B.th += (th - B.th) * k; B.sw += (sw - B.sw) * k; B.a += (clamp(ang, -0.15, 0.15) - B.a) * k; B.p += (clamp(pit, -0.5, 0.5) - B.p) * k; }
     // lean, crouch, jump
     const la = (ang - B.a) / 0.25, lx = (S[0] - B.x) / (B.th * 0.8), L = la + lx, za = this.T / B.th, zb = this.sw / B.sw, zoom = za < 1 && zb < 1 ? Math.max(za, zb) : za > 1 && zb > 1 ? Math.min(za, zb) : 1, rs = (S[1] - 0.5 - (B.y - 0.5) * zoom) / (B.th * zoom); // walking back or forth is not a crouch: then the back and the shoulders change size together
-    this.lean = clamp(Math.sign(L) * Math.max(0, Math.abs(L) - 0.1) / 0.9, -1, 1); this.crouch = clamp((rs - 0.1) / 0.28); if (Math.abs(la) < 0.3) B.x += (S[0] - B.x) * dt * (Math.abs(L) < 0.3 ? 0.5 : 0.12); if (this.crouch < 0.1) { B.y += (S[1] - B.y) * dt * 0.25; B.th += (this.T - B.th) * dt * 0.25; B.sw += (this.sw - B.sw) * dt * 0.25; }
+    this.tilt = clamp(dz(la, 0.12), -1, 1); this.lean = clamp(Math.sign(L) * Math.max(0, Math.abs(L) - 0.1) / 0.9, -1, 1); this.crouch = clamp((rs - 0.1) / 0.28); if (Math.abs(la) < 0.3) B.x += (S[0] - B.x) * dt * (Math.abs(L) < 0.3 ? 0.5 : 0.12); if (this.crouch < 0.1) { B.y += (S[1] - B.y) * dt * 0.25; B.th += (this.T - B.th) * dt * 0.25; B.sw += (this.sw - B.sw) * dt * 0.25; }
     const rise = -rs, rv = (rise - this.rise) / dt; this.rise = rise; for (const k in this.cool) this.cool[k] -= dt; this.rs.push([this.age, rise]); while (this.age - this.rs[0][0] > 0.28) this.rs.shift(); if (this.cool.jump <= 0 && rise > 0.15 && rv > 0.7 && rise - Math.min(...this.rs.map((x) => x[1])) > 0.17 && B.n > 20) { this.cool.jump = 0.9; slot.push({ t: 'jump' }); }
 
+    this.moves(dt, X, V, w, H, zoom, ang, pit);
     // arms: left/right and up/down come from the picture. Depth too: an arm part that looks shorter than it is points at the camera
     // (or away from it: the 3D guess only decides which). The 3D guess alone hardly moves in a straight punch, see dev/camtest.js record/replay
     const cp = Math.cos(B.p), sp = Math.sin(B.p), Sc = B.th * zoom, part = (p, q, len) => { const x = -(X(q) - X(p)) / Sc, y = -(n[q].y - n[p].y) / Sc, zw = (w[p].z - w[q].z) * cp + (w[q].y - w[p].y) * sp, f = hyp(x, y); return [x, y, Math.sqrt(Math.max(0, len * len - f * f)) * clamp(zw / 0.05 + 0.6, -1, 1), f, zw * 1.9]; };
@@ -60,6 +62,18 @@ export class Body {
     // both fists up by the face; the normal boxing stance stays below this
     const l = this.A.L.r, r = this.A.R.r, hi = l[1] > 0.19 && r[1] > 0.19 && this.A.L.ext < 0.86 && this.A.R.ext < 0.86 && l[0] < 0.35 && r[0] > -0.35; this.blockT = hi ? this.blockT + dt : 0; this.block += ((this.blockT > 0.05 ? 1 : 0) - this.block) * al(4, dt); this.shapes(slot, dt);
   }
+  // the whole body, for a character that only does what its player does. Lengths in arm lengths, angles like the ones in anim.js
+  // x, z: steps to the own right / towards the camera, counted from where the game began; y: hop (+) or squat (-); f: both feet, seen from the hips
+  moves(dt, X, V, w, H, zoom, ang, pit) {
+    const n = this.n, B = this.base, M = this.M, c = this.asp / 2, Sc = B.th * zoom, th = this.Tq = this.Tq ? this.Tq + (hyp(this.fs.v[0] - H[0], this.fs.v[1] - H[1]) - this.Tq) * al(0.9, dt) : this.T, turn = (a, b) => Math.atan2(w[a].z - w[b].z, w[a].x - w[b].x), ys = turn(11, 12), yh = turn(23, 24), ear = n[7] && n[8], eh = ear ? (X(8) - X(7)) / 2 : 0, hp = ear ? (n[0].y - (n[7].y + n[8].y) / 2) / Sc : 0;
+    if (B.n < 24 || B.hy === undefined) { const k = B.hy === undefined ? 1 : 1 / B.n; B.hy = (B.hy ?? 0) + (H[1] - (B.hy ?? 0)) * k; B.yw = (B.yw ?? 0) + (clamp(ys, -0.4, 0.4) - (B.yw ?? 0)) * k; B.hp = (B.hp ?? 0) + (hp - (B.hp ?? 0)) * k; }
+    const h = this.home || (this.home = { x: H[0], T: th, sw: this.sw, n: 0 }); if (h.n < 24) { const k = 1 / ++h.n; h.x += (H[0] - h.x) * k; h.T += (th - h.T) * k; h.sw += (this.sw - h.sw) * k; }
+    const za = th / h.T, zb = this.sw / h.sw, z = za < 1 && zb < 1 ? Math.max(za, zb) : za > 1 && zb > 1 ? Math.min(za, zb) : 1, gx = (H[0] - c) / (h.T * z) - (h.x - c) / h.T, gz = (0.95 / h.T) * (1 - 1 / z); M.x += dz(gx - M.x, 0.03); M.z += dz(gz - M.z, 0.1) * al(3, dt); // a short leash: standing still stands still
+    const hy = -(H[1] - 0.5 - (B.hy - 0.5) * zoom) / Sc; if (this.crouch < 0.1 && Math.abs(hy) < 0.12) B.hy += (H[1] - B.hy) * dt * 0.3; M.y = hy > 0 ? Math.max(0, Math.min(hy, this.rise) - 0.06) : Math.min(0, hy + 0.05); M.roll = clamp(dz(ang - B.a, 0.025), -0.9, 0.9);
+    const t = this.ft.f([clamp(ys - B.yw, -1.3, 1.3), clamp(pit - B.p, -0.5, 1.2)], dt), hh = this.fp.f([clamp((ys + yh) / 2 - B.yw, -1.3, 1.3)], dt); M.yaw = dz(t[0], 0.07); M.hip = dz(hh[0], 0.1); M.bend = dz(t[1], 0.12);
+    if (ear && Math.min(V(7), V(8)) > 0.5) { const d = this.fd.f([clamp(Math.atan2(n[8].y - n[7].y, Math.max(0.02, X(8) - X(7))), -0.7, 0.7), clamp(-Math.atan2((X(0) - (X(7) + X(8)) / 2) * 0.62, Math.max(0.01, eh)), -1.1, 1.1), clamp((hp - B.hp) * 2.6, -0.5, 0.6)], dt); M.hz = d[0]; M.hy = d[1]; M.hx = dz(d[2], 0.06); }
+    const see = Math.min(V(27), V(28)) > 0.5; M.leg += ((see ? 1 : 0) - M.leg) * al(0.8, dt); if (!see) return; const gy = Math.max(n[27].y, n[28].y), wy = Math.max(w[27].y, w[28].y), mz = (w[27].z + w[28].z) / 2, foot = (i) => [clamp(-(X(i) - H[0]) / Sc, -1.3, 1.3), clamp(Math.min((gy - n[i].y) / Sc, (wy - w[i].y) * 1.9) - 0.07, 0, 1.4), clamp(-(w[i].z - mz) * 1.1, -0.6, 0.6)]; M.f = this.fg.f([...foot(27), ...foot(28)], dt); // a foot is only up when the picture and the 3D guess agree
+  }
   fired(kind) { if (this.learning?.kind === kind && this.learning.t < 0) this.learning.t = 0; }
   // a racket swing is the stroke itself, not the wind-up before it
   swing(slot) {
@@ -77,8 +91,8 @@ export class Body {
     if (d !== this.dirNext) { this.dirNext = d; this.dirT = 0; } else this.dirT += dt; if (d !== this.dirHeld && this.dirT >= (d ? 0.03 : 0.1)) { this.dirHeld = d; if (d) slot.push({ t: 'dir', d, cam: 1 }); }
   }
   // ---- is the player standing well? tx: where they should be across the picture; loose: during play only real problems count
-  place(tx = 0.5, loose = false) {
-    const k = loose ? 1 : 0; if (!this.n || this.vis < 0.5) return 'none'; if (this.T > 0.4 + k * 0.1 || this.hipY > 0.97 + k * 0.1 || (this.hipV < 0.35 && !loose) || this.headY < (loose ? -0.02 : 0.05)) return 'close'; if (this.T < 0.135 - k * 0.03) return 'far'; const d = this.px - tx, m = 0.16 + k * 0.1; return d < -m ? 'right' : d > m ? 'left' : 'ok';
+  place(tx = 0.5, loose = false, wide = 0) {
+    const k = loose ? 1 : 0; if (!this.n || this.vis < 0.5) return 'none'; if (this.T > 0.4 + k * 0.1 || this.hipY > 0.97 + k * 0.1 || (this.hipV < 0.35 && !loose) || this.headY < (loose ? -0.02 : 0.05)) return 'close'; if (this.T < 0.135 - k * 0.03) return 'far'; const d = this.px - tx, m = 0.16 + k * 0.1 + wide; return d < -m ? 'right' : d > m ? 'left' : 'ok';
   }
   // ---- menu pointer: the raised hand moves inside a box in front of its own shoulder. One filter only, on the raw wrist.
   aim(dt, X) {
