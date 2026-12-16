@@ -310,6 +310,13 @@ export class Avatar {
   }
   flash(v = 0.5) { this.fl = v; }
   wPos(bone, out = new V3()) { return this.B[bone].getWorldPosition(out); }
+  // close the hand around something: dir = where the held thing points (world, unit). Turns the wrist to suit and returns the middle of the fist.
+  hold(s, dir, out = new V3()) {
+    const hb = this.B['hand' + s], ax = this['ax' + s], K = 'palm' + s; if (this.palmB !== this.build) { this.palmB = this.build; this.palmL = this.palmR = null; }
+    if (!this[K]) { const g = this.handFist.geometry.attributes.position, P = this.pos['hand' + s], m = new V3(), v = new V3(); let n = 0; for (let i = 0; i < g.count; i++) { v.fromBufferAttribute(g, i); if (Math.sign(v.x) !== Math.sign(P.x)) continue; v.sub(P); if (v.dot(ax) > 0.035) { m.add(v); n++; } } this[K] = n ? m.divideScalar(n) : ax.clone().multiplyScalar(0.07); }
+    hb.quaternion.identity(); hb.updateWorldMatrix(true, false); hb.getWorldQuaternion(_q); const a = _a.copy(ax).applyQuaternion(_q), z = _b.set(0, 0, 1).applyQuaternion(_q), u = _d.copy(dir).addScaledVector(a, -a.dot(dir)), w = 'tw' + s; let t = this[w] || 0;
+    if (u.length() > 0.12) t = Math.atan2(_c.crossVectors(z, u).dot(a), z.dot(u)); t = Math.min(1.9, Math.max(-1.9, t)); this[w] = (this[w] || 0) + (t - (this[w] || 0)) * 0.5; hb.quaternion.setFromAxisAngle(ax, this[w]); hb.updateWorldMatrix(false, true); return out.copy(this[K]).applyMatrix4(hb.matrixWorld);
+  }
   // world matrices of the body bones are derived from the pose, limbs are solved in model space
   apply() {
     const B = this.B, p = this.pose, P = this.pos; B.hips.position.set(p.hip.x, this.hipY + p.hip.y, p.hip.z); B.hips.quaternion.setFromEuler(p.hipR); B.spine.quaternion.setFromEuler(p.spineR); B.chest.quaternion.setFromEuler(p.chestR); B.neck.quaternion.setFromEuler(p.neckR); B.head.quaternion.setFromEuler(p.headR);

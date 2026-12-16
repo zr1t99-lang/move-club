@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { Avatar, makePose, copyPose, mixPose } from './avatar.js';
 
-const REST = makePose(), V = new THREE.Vector3(), X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0);
+const REST = makePose(), V = new THREE.Vector3(), U = new THREE.Vector3(), X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0);
 const S = Math.sin, C = Math.cos, clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 export const ease = (t) => { t = clamp(t); return t * t * (3 - 2 * t); };
 export const outCubic = (t) => 1 - (1 - clamp(t)) ** 3;
@@ -115,12 +115,21 @@ export const Pose = {
   },
 };
 const POSE_TMP = makePose();
+// swap left and right, for left-handed players
+export function mirror(p) {
+  for (const k of ['hand', 'pole', 'foot']) { const a = p[k + 'L'], b = p[k + 'R']; V.copy(a); a.set(-b.x, b.y, b.z); b.set(-V.x, V.y, V.z); } for (const [k, g] of [['yaw', -1], ['pitch', 1], ['twist', -1]]) { const a = p[k + 'L']; p[k + 'L'] = g * p[k + 'R']; p[k + 'R'] = g * a; }
+  p.hip.x *= -1; for (const k of ['hipR', 'spineR', 'chestR', 'neckR', 'headR']) { p[k].y *= -1; p[k].z *= -1; } return p;
+}
 
 // an avatar with a smoothed target pose and a small state machine for reactions
 export class Actor {
   constructor(look, scene) { this.a = new Avatar(look); this.p = makePose(); this.t = Math.random() * 20; this.k = 14; this.root = this.a.root; scene?.add(this.root); }
   blend(dt, k = this.k) { mixPose(this.a.pose, this.p, 1 - Math.exp(-k * dt)); this.t += dt; this.a.update(dt); }
   snap() { copyPose(this.a.pose, this.p); this.a.update(0.016); }
-  arms(arms, k) { if (!arms) return; reach(this.p, 'L', arms.L.x, arms.L.y, arms.L.z, k); reach(this.p, 'R', arms.R.x, arms.R.y, arms.R.z, k); }
+  // copy the player's real arms, elbows included
+  arms(arms, k, only) {
+    if (!arms) return; const p = this.p, yaw = p.hipR.y + p.spineR.y + p.chestR.y, pit = p.hipR.x + p.spineR.x + p.chestR.x;
+    for (const s of ['L', 'R']) { if (only && only !== s) continue; const a = arms[s]; reach(p, s, a.x, a.y, a.z, k); const l = a.length() || 1; U.copy(a).divideScalar(l); V.copy(arms['e' + s]); V.addScaledVector(U, -V.dot(U)); const m = V.length(), w = clamp((m - 0.02) / 0.05) * k; if (w > 0) { V.divideScalar(m).applyAxisAngle(Y, -yaw).applyAxisAngle(X, -pit * 0.8); p['pole' + s].normalize().lerp(V, w); } }
+  }
   dispose() { this.a.dispose(); }
 }

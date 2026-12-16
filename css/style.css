@@ -94,3 +94,11 @@ body.keys .foc,.hov,button:focus-visible,input:focus-visible{border-color:#fff!i
 .hero>*{animation:heroIn .2s ease-out both}@keyframes heroIn{from{opacity:0;transform:translateX(14px)}}
 /* the preview cross-fade stays on when system animations are off: the owner wants it smooth; the hero drops its slide */
 @keyframes heroFade{from{opacity:0}}@media(prefers-reduced-motion:reduce){#xf{transition-duration:.24s!important}.dock .tile{transition-duration:.18s!important}.hero>*{animation-name:heroFade}}
+
+#ghost{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:6}
+.gtip{position:fixed;transform:translateX(-50%);z-index:7;pointer-events:none;opacity:0;transition:opacity .2s;white-space:nowrap;color:#fff}.gtip.on{opacity:1}.gtip b{display:block;font:400 calc(var(--u)*3)/1.2 var(--disp);padding:.12em .7em .2em;border-radius:.45em;background:rgba(8,12,36,.62)}.gtip.big b{font-size:calc(var(--u)*5)}.gtip.good b{color:#7ff3ec}
+.howto.chk{background:rgba(10,16,48,.62);bottom:calc(var(--u)*1.6);padding-block:calc(var(--u)*1.2);z-index:8}.howto.chk h2{font-size:calc(var(--u)*3.6)}.howto.chk .btn{font-size:calc(var(--u)*1.5);background:rgba(255,231,199,.16);color:#fff}
+#piptip{position:fixed;left:calc(var(--u)*1.4);bottom:calc(var(--u)*13.4);width:calc(var(--u)*15);text-align:center;font:400 calc(var(--u)*2)/1.2 var(--disp);color:var(--yel);text-shadow:0 2px 8px rgba(8,12,36,.8);pointer-events:none;z-index:5}
+#ptr{will-change:transform;filter:drop-shadow(0 2px 6px rgba(8,12,36,.55))}#ptr.on{width:68px;height:68px;margin:-34px}
+/* the camera picture never covers the dance cards or the standing check */
+body:has(.lane) #pip{bottom:calc(var(--u)*14.4)}body:has(.howto.chk) #pip{opacity:0}

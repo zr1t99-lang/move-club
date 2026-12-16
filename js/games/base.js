@@ -22,6 +22,8 @@ export class Game {
     this.scene = new THREE.Scene(); this.scene.environment = this.E.env; this.scene.environmentIntensity = 0.45; this.cams = [new Cam(this.fov || 45), new Cam(this.fov || 45)]; this.sparks = new Sparks(this.scene, 700); this.actors = []; this.crowds = []; this.T = 0; this.st = 'intro'; this.stT = 0; this.slow = 1; this.slowT = 0; this.stop = 0; this.over = false;
   }
   actor(look) { const a = new Actor(look, this.scene); this.actors.push(a); return a; }
+  // true while the camera sees this player: the character then copies the real arms
+  live(f) { const s = f.slot; return !!(s && s.cam && s.seen && s.arms && this.st !== 'end'); }
   slot(i) { return this.att ? null : this.P[i]?.slot || null; }
   begin() { // called once the scene is ready to be shown
     if (this.att) { this.st = 'play'; this.start?.(); return; } this.hud.reset(this.n, this.P); this.ui?.(); music(this.song || this.id); crowdLevel(this.noise || 0); this.hud.root.classList.add('pre');

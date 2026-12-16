@@ -1,6 +1,6 @@
 // Dance: LED floor that plays the beat, move cards that fly to a target, held body shapes or keys.
 import { THREE, V3, Game, rival, damp, clamp } from './base.js';
-import { Pose, ease } from '../anim.js';
+import { Pose, ease, mirror } from '../anim.js';
 import { tex, text, mesh, M, crowd, beam, rand, rng } from '../world.js';
 import { sfx, beatNow, bpm } from '../audio.js';
 import { h, num } from '../hud.js';
@@ -45,7 +45,7 @@ export class Dance extends Game {
     const bt = this.bt, u = this.fl.uniforms; u.beat.value = bt + 400; u.hit.value.w += dt * 4; u.hit.value.z = Math.max(0, u.hit.value.z - dt * 2); const pulse = 1 - ((bt % 1) + 1) % 1;
     for (const f of this.F) {
       if (f.slot) { for (const e of f.slot.take()) if (live && e.t === 'dir') this.judge(f, DIRS.indexOf(e.d)); } if (live) for (const q of f.n) { if (q.r !== undefined) continue; if (f.cpu && q.b - bt < 0.06) { const ok = this.att ? 0.95 : 0.62 + this.L * 0.08, x = Math.random(); f.card = q.d; f.held = bt; q.r = x < ok * 0.55 ? 2 : x < ok ? 1 : 0; this.mark(f, q, q.r); } else if (bt - q.b > 0.75) { q.r = 0; this.mark(f, q, 0); } else if (q.b > bt + 1) break; }
-      const cam = f.slot?.cam && f.slot.seen && f.slot.arms, ho = bt - f.held; f.ck = damp(f.ck, ho < 0.85 ? 1 : 0, ho < 0.85 ? 22 : 7, dt); if (this.st === 'end') (this.res && (this.res.winner === f.i || this.F.length < 2) ? Pose.cheer : Pose.clap)(f.act.p, this.T); else Pose.dance(f.act.p, bt, f.card, f.ck, f.i); if (cam && this.st !== 'end') { f.act.arms(f.slot.arms, 0.92); f.act.p.hip.y -= f.slot.crouch * 0.22; f.act.p.spineR.z += f.slot.lean * 0.14; } f.act.blend(dt, 20);
+      const cam = f.slot?.cam && f.slot.seen && f.slot.arms, ho = bt - f.held; f.ck = damp(f.ck, ho < 0.85 ? 1 : 0, ho < 0.85 ? 22 : 7, dt); if (this.st === 'end') (this.res && (this.res.winner === f.i || this.F.length < 2) ? Pose.cheer : Pose.clap)(f.act.p, this.T); else Pose.dance(f.act.p, bt, f.card, f.ck, f.i); if (cam && this.st !== 'end') { f.act.arms(f.slot.arms, 0.96); f.act.p.hip.y -= f.slot.crouch * 0.22; f.act.p.spineR.z += f.slot.lean * 0.14; } mirror(f.act.p); /* the dancer faces the player like a mirror, the same way the cards are drawn */ f.act.blend(dt, cam ? 30 : 20);
       if (f.ul) { const W = this.n > 1 ? 17 : 13; for (const q of f.n) { const d = q.b - bt; if (d > 6) break; if (q.r !== undefined || d < -0.8) continue; let e = f.cards.get(q); if (!e) { e = h('mc', cardSvg(q.d)); e.style.setProperty('--c', COL[q.d]); f.ul.append(e); f.cards.set(q, e); } e.style.transform = `translateX(calc(var(--u) * ${(d * W / 2.2).toFixed(2)}))`; } f.ul.firstChild.style.transform = `scale(${1 + pulse * 0.07})`; f.uc.innerHTML = `<b>${f.combo}</b> ورا بعض`; f.uc.classList.toggle('on', f.combo > 2); }
     }
     if (this.pr) this.pr.firstChild.style.width = clamp(bt / this.beats) * 100 + '%'; if (live && !this.att && bt > this.beats) this.finish(this.score());
