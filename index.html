@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Move Club</title>
+<meta name="theme-color" content="#080c24">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Ccircle cx='24' cy='24' r='24' fill='%23ff7a1a'/%3E%3Cg fill='none' stroke='%23fff' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10 17l11 5 14-9M21 22l3 9-9 7M24 31l9 6'/%3E%3C/g%3E%3Ccircle cx='22' cy='11.5' r='4.5' fill='%23fff'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lalezar&family=Readex+Pro:wght@400;600;700&display=swap">
+<link rel="stylesheet" href="css/style.css">
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/jsm/"}}</script>
+</head>
+<body class="menu">
+<!-- Official DOON studio intro (owner decision 2026-12-10). Do not redesign. -->
+<style>
+#doonIntro{position:fixed;inset:0;z-index:9999;background:#fff;display:flex;align-items:center;justify-content:center;transition:opacity .35s}
+#doonIntro video{height:100%;width:auto;max-width:100%;object-fit:contain;background:#fff}
+#doonIntro.out{opacity:0;pointer-events:none}
+</style>
+<div id="doonIntro" aria-label="DOON">
+<video id="doonIntroV" playsinline preload="auto" poster="assets/doon-poster.jpg">
+<source src="assets/doon-intro.webm" type="video/webm"><source src="assets/doon-intro.mp4" type="video/mp4">
+</video>
+</div>
+<script>
+(function(){
+  var o=document.getElementById('doonIntro'),v=document.getElementById('doonIntroV'),done=false;
+  function end(){if(done)return;done=true;o.classList.add('out');setTimeout(function(){o.remove()},400)}
+  v.addEventListener('ended',end);v.addEventListener('error',end,true);
+  o.addEventListener('click',end);
+  setTimeout(end,6000); // safety: never block the app
+  var p=v.play();
+  if(p&&p.catch)p.catch(function(){v.muted=true;v.play().catch(end)}); // browsers may block sound before a tap
+})();
+</script>
+
+<canvas id="gl"></canvas>
+<div id="hud"></div>
+<div id="shade"></div>
+
+<main>
+<section class="ui" id="home">
+<div class="bar" data-me="1"></div>
+<div class="hero" id="hero"></div>
+<div class="dock" id="dock"></div>
+<div class="foot"><span><kbd>←</kbd><kbd>→</kbd> تنقل</span><span><kbd>Enter</kbd> اختيار</span><span><kbd>Esc</kbd> رجوع</span></div>
+</section>
+<section class="ui" id="setup"></section>
+<section class="ui" id="party"></section>
+<section class="ui" id="play"></section>
+<section class="ui" id="cast"><div class="bar"></div><div class="panel"></div></section>
+</main>
+
+<video id="pip" playsinline muted hidden></video>
+<div id="ptr" hidden></div>
+<div id="veil"></div>
+<div id="load"><div class="logo"><span>Move Club</span></div><i></i></div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

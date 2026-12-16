@@ -1,0 +1,125 @@
+// Tennis: golden-hour stadium, ballistic ball, players run by themselves, the person only times and aims the swing.
+import { THREE, V3, Game, rival, damp, clamp } from './base.js';
+import { Pose, ease } from '../anim.js';
+import { tex, text, speckle, mesh, M, crowd, Trail, rand, sky } from '../world.js';
+import { sfx } from '../audio.js';
+import { sporty } from '../avatar.js';
+import { h, esc } from '../hud.js';
+
+const HL = 8.4, HW = 3.9, NET = 0.86, CZ = 7.3, G = 9.2, PT = ['0', '15', '30', '40'];
+const UP = new V3(0, 1, 0);
+let RK = null;
+function racket(color) {
+  if (!RK) {
+    const st = tex(128, 160, (g, w, hh) => { g.clearRect(0, 0, w, hh); g.strokeStyle = 'rgba(255,255,255,.95)'; g.lineWidth = 2.6; for (let i = 6; i < w; i += 10) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, hh); g.stroke(); } for (let i = 6; i < hh; i += 10) { g.beginPath(); g.moveTo(0, i); g.lineTo(w, i); g.stroke(); } }); st.userData.keep = 1;
+    const ring = new THREE.TorusGeometry(0.135, 0.0135, 10, 40); ring.scale(1, 1.25, 1.25); RK = { ring, net: new THREE.CircleGeometry(0.132, 32).scale(1, 1.25, 1), st };
+  }
+  const g = new THREE.Group(), f = M(color, 0.3, { metalness: 0.15 }), k = (m) => { m.userData.sharedGeo = 1; g.add(m); return m; };
+  k(new THREE.Mesh(RK.ring, f)).position.y = 0.46; const n = k(new THREE.Mesh(RK.net, new THREE.MeshStandardMaterial({ map: RK.st, transparent: true, side: THREE.DoubleSide, roughness: 0.6, alphaTest: 0.05 }))); n.position.y = 0.46;
+  for (const s of [-1, 1]) { const t = mesh(new THREE.CylinderGeometry(0.0095, 0.0115, 0.17, 8), f, s * 0.036, 0.235, 0, { parent: g }); t.rotation.z = -s * 0.4; } mesh(new THREE.CylinderGeometry(0.0175, 0.019, 0.22, 12), M('#1b1f33', 0.8), 0, 0.055, 0, { parent: g }); g.traverse((o) => { o.castShadow = true; }); return g;
+}
+
+export class Tennis extends Game {
+  constructor(ctx, o) {
+    super(ctx, o); this.id = 'tennis'; this.noise = 0.02; this.need = this.quick ? 1 : 2; this.build(); this.L = o.level || 0; const R = rival((o.level || 0) + 1), who = [this.P[0], this.P[1] || { name: R.name, look: R.look, color: '#19c7c0' }];
+    this.F = who.map((p, i) => { const a = this.actor(sporty(p.look, p.color, true)); a.a.setHands(true); const r = racket(p.color); this.scene.add(r); const slot = this.slot(i); return { i, d: i ? -1 : 1, p, act: a, slot, cpu: !slot, racket: r, x: 0, z: (i ? -1 : 1) * CZ, vx: 0, vz: 0, ph: 0, pts: 0, games: 0, sw: null, aim: 0, won: 0, aces: 0, perfect: 0, s: {}, trail: new Trail(this.scene, p.color, 14, 0.05, 1.2) }; });
+    const bm = M('#dcff3c', 0.75, { emissive: '#9fc400', emissiveIntensity: 0.35 }); this.ball = mesh(new THREE.SphereGeometry(0.085, 20, 14), bm, 0, 1, 0, { parent: this.scene }); this.bv = new V3(); this.bt = new Trail(this.scene, '#e9ff7a', 20, 0.075, 1.1);
+    this.ringM = new THREE.MeshBasicMaterial({ color: '#fff', transparent: true, depthWrite: false, opacity: 0 }); this.spot = new THREE.Mesh(new THREE.RingGeometry(0.3, 0.37, 40).rotateX(-Math.PI / 2), this.ringM.clone()); this.cue = new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 48).rotateX(-Math.PI / 2), this.ringM.clone()); this.spot.position.y = 0.012; this.cue.position.y = 0.014; this.scene.add(this.spot, this.cue);
+    this.server = 0; this.ph = 'wait'; this.rally = 0; this.bestRally = 0; this.place(); this.cams[0].snap(new V3(9, 5, 12), new V3(0, 1, 0)); this.cams[1].snap(new V3(-9, 5, -12), new V3(0, 1, 0));
+  }
+  build() {
+    const s = this.scene, E = this.E; s.fog = new THREE.Fog('#ffc48f', 45, 170); s.environmentIntensity = 0.35; sky(s, '#4f7fd6', '#ffd9a6', '#f0a36a', 260);
+    const sun = new THREE.DirectionalLight('#ffe2b4', 2.5); sun.position.set(-11, 13, 7); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); const c = sun.shadow.camera; c.left = -11; c.right = 11; c.top = 11; c.bottom = -11; c.near = 2; c.far = 42; sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.02; s.add(sun, new THREE.HemisphereLight('#bcd4ff', '#b9734a', 1.0)); const f = new THREE.DirectionalLight('#ffd9c0', 0.7); f.position.set(6, 5, -12); s.add(f);
+    const PX = 64, W = 19, L = 27, ct = tex(W * PX, L * PX, (g, w, hh) => {
+      g.fillStyle = '#16305f'; g.fillRect(0, 0, w, hh); const cx = w / 2, cy = hh / 2, u = PX; g.fillStyle = '#1f7fc4'; g.fillRect(cx - HW * u, cy - HL * u, HW * 2 * u, HL * 2 * u); speckle(g, w, hh, 26000, 0.06, '0,10,40', '255,255,255', [1, 3]);
+      g.strokeStyle = '#fff'; g.lineWidth = 5; const R = (x, y, ww, h2) => g.strokeRect(cx + x * u, cy + y * u, ww * u, h2 * u); R(-HW, -HL, HW * 2, HL * 2); const sw = HW * 0.77, sl = HL * 0.54; g.beginPath(); for (const x of [-sw, sw]) { g.moveTo(cx + x * u, cy - HL * u); g.lineTo(cx + x * u, cy + HL * u); } for (const y of [-sl, sl]) { g.moveTo(cx - sw * u, cy + y * u); g.lineTo(cx + sw * u, cy + y * u); } g.moveTo(cx, cy - sl * u); g.lineTo(cx, cy + sl * u); for (const y of [-HL, HL]) { g.moveTo(cx, cy + y * u); g.lineTo(cx, cy + (y - Math.sign(y) * 0.25) * u); } g.stroke();
+      for (const [y, r] of [[HL + 2.6, 0], [-HL - 2.6, Math.PI]]) text(g, 'MOVE CLUB', cx, cy + y * u, 118, 'rgba(255,255,255,.85)', { rot: r }); for (const [x, r] of [[HW + 2.4, -Math.PI / 2], [-HW - 2.4, Math.PI / 2]]) text(g, 'دوون', cx + x * u, cy, 190, '#ff7a1a', { rot: r });
+    });
+    mesh(new THREE.PlaneGeometry(W, L).rotateX(-Math.PI / 2), M('#fff', 0.86, { map: ct, envMapIntensity: 0.35 }), 0, 0, 0, { parent: s, cast: false }); mesh(new THREE.PlaneGeometry(400, 400).rotateX(-Math.PI / 2), M('#c9895a', 1), 0, -0.06, 0, { parent: s, cast: false, recv: false });
+    // net
+    const nt = tex(64, 64, (g, w) => { g.clearRect(0, 0, w, w); g.strokeStyle = 'rgba(12,18,42,.95)'; g.lineWidth = 7; g.strokeRect(0, 0, w, w); }, { repeat: [92, 9] }), nw = HW + 0.55; const net = mesh(new THREE.PlaneGeometry(nw * 2, NET - 0.06, 24, 1), new THREE.MeshStandardMaterial({ map: nt, transparent: true, side: THREE.DoubleSide, roughness: 1, alphaTest: 0.2 }), 0, (NET - 0.06) / 2, 0, { parent: s }); mesh(new THREE.BoxGeometry(nw * 2, 0.07, 0.03), M('#fff', 0.8), 0, NET - 0.03, 0, { parent: s }); mesh(new THREE.BoxGeometry(0.06, NET, 0.035), M('#fff', 0.8), 0, NET / 2, 0, { parent: s }); void net;
+    for (const x of [-nw, nw]) { mesh(new THREE.CylinderGeometry(0.05, 0.05, NET + 0.1, 14), M('#16204a', 0.4), x, NET / 2 + 0.05, 0, { parent: s }); mesh(new THREE.SphereGeometry(0.06, 14, 10), M('#ff7a1a', 0.4), x, NET + 0.12, 0, { parent: s }); }
+    // boards and stands
+    const bd = (a, b, n) => tex(2048, 160, (g, w, hh) => { g.fillStyle = a; g.fillRect(0, 0, w, hh); for (let i = 0; i < n; i++) { text(g, i % 2 ? 'MOVE CLUB' : 'دوون', (i + 0.5) * w / n, hh / 2 + 5, i % 2 ? 74 : 120, i % 2 ? '#fff' : b); } });
+    const seats = [], wall = (len, dist, ry, n) => {
+      const g = new THREE.Group(); g.rotation.y = ry; s.add(g); const bb = mesh(new THREE.BoxGeometry(len, 1.05, 0.18), [M('#16204a'), M('#16204a'), M('#ffe7c7'), M('#16204a'), M('#fff', 0.7, { map: bd('#16204a', '#ff7a1a', n) }), M('#16204a')], 0, 0.52, -dist, { parent: g }); bb.receiveShadow = true;
+      for (let r = 0; r < 9; r++) { const z = -dist - 1 - r * 0.86, y = 0.55 + r * 0.46; mesh(new THREE.BoxGeometry(len + r * 0.9, 0.46, 0.86), M(r % 2 ? '#e9c9a0' : '#f3d8b4', 0.95), 0, y, z, { parent: g, cast: false }); const hw = (len + r * 0.9) / 2 - 0.5; for (let x = -hw; x <= hw; x += 0.68) { if (Math.abs(((x + 400) % 7) - 3.5) < 0.42 || Math.random() < 0.1) continue; const a = new V3(x + rand(-0.07, 0.07), y + 0.22, z + 0.1).applyAxisAngle(UP, ry); seats.push({ x: a.x, y: a.y, z: a.z, ry }); } }
+      mesh(new THREE.BoxGeometry(len + 9, 2.4, 0.4), M('#16204a', 0.8), 0, 5.3, -dist - 9, { parent: g, cast: false }); for (let i = 0; i < n + 2; i++) { const x = (i - (n + 1) / 2) * (len + 8) / (n + 2); mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.6, 8), M('#eef0f7', 0.4), x, 7.6, -dist - 9, { parent: g, cast: false }); const fl = mesh(new THREE.PlaneGeometry(1.5, 0.8, 10, 1), M(['#ff7a1a', '#19c7c0', '#ff4f8b', '#ffc933'][i % 4], 0.8, { side: THREE.DoubleSide }), x + 0.78, 8.45, -dist - 9, { parent: g, cast: false }); fl.userData.k = rand(6); this.flags = this.flags || []; this.flags.push(fl); }
+    };
+    wall(15, 13.2, 0, 4); wall(15, 13.2, Math.PI, 4); wall(24, 9.2, Math.PI / 2, 6); wall(24, 9.2, -Math.PI / 2, 6); this.cr = crowd(E, seats, { tint: '#fff0dc' }); s.add(this.cr); this.crowds.push(this.cr);
+    // umpire chair, bench, floodlights, palms
+    const u = new THREE.Group(); u.position.set(-HW - 1.35, 0, 0); s.add(u); const wm = M('#ffe7c7', 0.7), dk = M('#16204a', 0.6); for (const [x, z] of [[-0.3, -0.3], [0.3, -0.3], [-0.3, 0.3], [0.3, 0.3]]) { const l = mesh(new THREE.CylinderGeometry(0.03, 0.035, 1.7, 8), wm, x * 0.9, 0.85, z * 0.9, { parent: u }); l.rotation.set(z * 0.16, 0, -x * 0.16); } mesh(new THREE.BoxGeometry(0.66, 0.06, 0.62), wm, 0, 1.7, 0, { parent: u }); mesh(new THREE.BoxGeometry(0.06, 0.7, 0.62), dk, -0.31, 2.05, 0, { parent: u }); const um = this.umpire = this.actor({ build: 'm', hair: 'side', hairC: 7, skin: 2, beard: 'mous', top: 'tee', topC: 9, bottom: 'joggers', botC: 8, shoeC: 8, hat: 'cap', hatC: 8 }); um.root.position.set(-HW - 1.3, 1.22, 0); um.root.rotation.y = Math.PI / 2;
+    const tr = M('#8a5a3a', 1), lf = M('#3d8a4f', 0.9, { side: THREE.DoubleSide }), lg = new THREE.PlaneGeometry(0.75, 4.2, 2, 8); { const p = lg.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i) + 2.1, x = p.getX(i) * Math.sin(Math.min(1, y / 4.2 + 0.08) * Math.PI) ** 0.6; p.setXYZ(i, x, 0.55 * y - 0.23 * y * y + Math.abs(x) * -0.35, y * 0.85); } lg.computeVertexNormals(); }
+    for (let i = 0; i < 18; i++) { const a = i / 18 * 6.283 + rand(0.2), r = rand(30, 44), H = rand(9, 13), x = Math.sin(a) * r, z = Math.cos(a) * r; const t = mesh(new THREE.CylinderGeometry(0.2, 0.36, H, 9), tr, x, H / 2, z, { parent: s, cast: false, recv: false }); t.rotation.z = rand(-0.05, 0.05); for (let k = 0; k < 9; k++) { const q = mesh(lg, lf, x, H - 0.1, z, { parent: s, cast: false, recv: false }); q.rotation.y = k / 9 * 6.283 + rand(0.3); q.scale.setScalar(rand(0.85, 1.15)); } }
+    for (const [x, z] of [[-17, -20], [17, -20], [-17, 20], [17, 20]]) { mesh(new THREE.CylinderGeometry(0.16, 0.26, 14, 10), M('#eef0f7', 0.5), x, 7, z, { parent: s, cast: false }); const q = mesh(new THREE.BoxGeometry(4, 2, 0.3), M('#16204a', 0.5), x, 14.4, z, { parent: s, cast: false }); q.lookAt(0, 4, 0); const e = mesh(new THREE.PlaneGeometry(3.7, 1.7), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.6, 1.45, 1.15) }), 0, 0, 0.17, { parent: q, cast: false }); void e; }
+  }
+  ui() { this.sc = h('hbox tl tsc'); this.hud.all.append(this.sc); this.hint = h('hint', ''); this.hud.all.append(this.hint); this.paint(); }
+  paint() { if (this.att || !this.sc) return; this.sc.innerHTML = this.F.map((f) => `<div class="n ${this.server === f.i ? 'sv' : ''}" style="--pc:${f.p.color}">${esc(f.p.name)}</div><div class="g">${f.games}</div><div class="pt">${PT[f.pts]}</div>`).join(''); }
+  tip(t) { if (this.hint) { this.hint.innerHTML = t; this.hint.style.opacity = t ? 1 : 0; } }
+
+  // ---------------------------------------------------------------- rules
+  place() { const s = this.F[this.server], side = (this.F[0].pts + this.F[1].pts) % 2 ? -1 : 1; for (const f of this.F) { f.tx = (f === s ? 0.9 : 1.6) * side * f.d; f.tz = f.d * (f === s ? HL - 0.1 : CZ); f.sw = null; f.swung = false; } this.serveSide = side; this.ph = 'ready'; this.phT = 0; this.rally = 0; this.hitter = null; this.toss = 0; this.spot.material.opacity = this.cue.material.opacity = 0; this.paint(); if (!this.att && this.hint) this.tip(s.slot ? (this.n > 1 ? `إرسال ${esc(s.p.name)}: لوّح بيدك` : 'إرسالك: لوّح بيدك') : ''); }
+  start() { this.place(); }
+  // send the ball from p so it lands on (tx,tz) with horizontal speed v
+  shoot(f, tx, tz, v) {
+    const b = this.ball.position, dx = tx - b.x, dz = tz - b.z; let t = Math.hypot(dx, dz) / v; for (let k = 0; k < 14; k++) { const tn = t * (b.z / (b.z - tz)), y = b.y + ((0.085 - b.y + 0.5 * G * t * t) / t) * tn - 0.5 * G * tn * tn; if (y > NET + 0.16) break; t *= 1.06; } this.bv.set(dx / t, (0.085 - b.y + 0.5 * G * t * t) / t, dz / t); this.hitter = f; this.bounces = 0; this.ph = 'rally'; this.out = Math.abs(tx) > HW + 0.06 || Math.abs(tz) > HL + 0.06; this.plan(f.i ? this.F[0] : this.F[1]);
+  }
+  // where and when the receiver meets the ball
+  plan(o) { const p = this.ball.position.clone(), v = this.bv.clone(), st = 1 / 120; let t = 0, b = 0, land = null; while (t < 5) { t += st; v.y -= G * st; p.addScaledVector(v, st); if (p.y < 0.085 && v.y < 0) { if (b++) break; land = p.clone(); v.y *= -0.74; v.x *= 0.8; v.z *= 0.8; } if (b && (Math.abs(p.z) > CZ || (v.y < 0 && p.y < 0.62))) break; } this.rc = o; this.tc = t; this.meet = p; this.land = land || p; o.back = (p.x - o.x) * o.d < -0.15 ? -1 : 1; if (Math.abs(p.x - o.x) < 0.5) o.back = Math.random() < 0.65 ? 1 : -1; o.tx = p.x - o.back * o.d * 0.86; o.tz = p.z + o.d * 0.3; o.swung = false; o.err = null; o.react = o.cpu ? Math.max(0.05, 0.32 - this.L * 0.05) : 0.06; o.cpuErr = null; this.spot.material.color.set(o.p.color); this.cue.material.color.set(o.p.color); }
+  swing(f, e) {
+    if (this.ph === 'ready' && this.server === f.i && this.phT > 0.55) { this.ph = 'toss'; this.toss = 0.0001; f.pow = e.power; f.aim = f.slot ? f.slot.lean : rand(-0.9, 0.9); this.tip(''); return; }
+    if (this.ph !== 'rally' || this.rc !== f || f.swung) { if (!f.sw) f.sw = { q: -0.5, side: 1, sp: 6, free: 1 }; return; } const er = 0.1 - this.tc; // <0 early, >0 late
+    if (er < -0.42) { f.sw = { q: -0.6, side: f.back, sp: 6.5, free: 1 }; this.say(f, 'بدري!', 'bad'); f.cool = 0.25; return; } f.swung = true; f.err = er; f.pow = e.power; f.sw = { q: -1, side: f.back, sp: clamp(1 / Math.max(0.06, this.tc), 2.4, 16), hit: 1 }; sfx.whoosh(e.power);
+  }
+  contact(f) {
+    const b = this.ball.position, d = Math.hypot(f.x - f.tx, f.z - f.tz); if (d > 1.15) { f.err = null; return; } const stretch = clamp((d - 0.35) / 0.8), er = f.cpu ? f.cpuErr : clamp(f.err / 0.3, -1.4, 1.4), a = Math.abs(er), per = a < 0.28 && stretch < 0.4; this.rally++; this.bestRally = Math.max(this.bestRally, this.rally);
+    let pw = f.pow * (1 - 0.35 * stretch) * (per ? 1.12 : 1 - a * 0.22), aim = f.cpu ? f.aimC : clamp(f.slot.lean * 1.05, -1, 1) + er * 0.35 * f.back; const v = 10.6 + 7.4 * pw; let tx = clamp(aim, -1.25, 1.25) * (HW - 0.55) * f.d, tz = -f.d * (HL - 1.1 - 2.1 * (1 - pw) - (per ? 0 : rand(0.6))); if (!per && a > 0.75 && Math.random() < 0.5) tx = Math.sign(tx || 1) * (HW + rand(0.1, 0.7)); if (per) { f.perfect++; this.say(f, 'ممتاز!', 'gold'); this.stop = 0.05; this.sparks.burst(b.x, b.y, b.z, 18, { speed: 3.4, size: 0.07, colors: ['#fff3c0', f.p.color, '#e9ff7a'], k: 1.8, life: 0.35 }); sfx.perfect(); } else if (a > 0.75) this.say(f, er < 0 ? 'بدري شوي' : 'متأخر شوي', 'dim');
+    this.sparks.burst(b.x, b.y, b.z, 6, { speed: 1.6, size: 0.05, colors: ['#ffffff'], life: 0.25 }); sfx.racket(pw); this.hot = pw; this.cams[this.n > 1 ? f.i : 0].shake(0.18 + pw * 0.22); this.shoot(f, tx, tz, v);
+  }
+  say(f, t, c) { if (this.att || !f.slot) return; this.hud.say(this.n > 1 ? f.i : 0, t, c, 700); }
+  point(w, why) {
+    if (this.ph === 'over') return; this.ph = 'over'; this.phT = 0; this.pw = w; w.won++; const l = this.F[1 - w.i]; w.act.a.setFace('laugh', 2); l.act.a.setFace('sad', 2); this.cr.mood = 0.95; sfx.cheer(this.rally > 5 ? 1 : 0.5); this.spot.material.opacity = this.cue.material.opacity = 0; let msg = why || (this.rally < 1 ? 'إيس!' : 'نقطة!'); if (this.rally < 1 && !why) w.aces++;
+    w.pts++; let gm = false; if (w.pts > 3) { w.games++; gm = true; this.F.forEach((f) => { f.pts = 0; }); this.server = 1 - this.server; } if (!this.att) { const mine = this.n > 1 || w.i === 0; this.hud.say(-1, w.games >= this.need && gm ? 'فوز!' : gm ? 'شوط!' : msg, 'ko', 1300); if (mine) sfx.good(); else sfx.miss(); } this.paint(); if (gm && w.games >= this.need) { this.match = w; this.sparks.confetti(0, 4, 0, 200, 5); }
+  }
+  // ---------------------------------------------------------------- frame
+  step(dt) {
+    const live = this.st === 'play', b = this.ball.position; this.phT = (this.phT || 0) + dt;
+    for (const f of this.F) { if (f.slot) for (const e of f.slot.take()) if (live && e.t === 'swing') this.swing(f, e); f.cool = Math.max(0, (f.cool || 0) - dt); }
+    const sv = this.F[this.server], tm = this.toss; if (live && this.ph === 'ready' && sv.cpu && this.phT > 1.5) this.swing(sv, { power: 0.5 + this.L * 0.08 });
+    if (live && this.ph === 'ready' && sv.slot && this.phT > 9) this.swing(sv, { power: 0.45 });
+    if (this.ph === 'ready' || this.st === 'intro' || this.st === 'count') { const p = sv.act.a.wPos('handL', new V3()); b.set(p.x, p.y + 0.09, p.z); this.bv.set(0, 0, 0); this.bt.reset(); }
+    if (this.ph === 'toss') { this.toss += dt; const t = this.toss, T0 = 0.28, x = sv.x + 0.02 * sv.d, z = sv.z - sv.d * 0.28; if (t < T0) { const p = sv.act.a.wPos('handL', new V3()); b.set(p.x, p.y + 0.09, p.z); } else { const q = t - T0; b.set(damp(b.x, x - (-0.14) * sv.d, 8, dt), 1.62 + 4.1 * q - 4.6 * q * q, damp(b.z, z, 8, dt)); if (q > 0.62) { sv.sw = { q: 0, side: 2, sp: 4.2 }; sfx.racket(1); const aim = clamp(sv.aim, -1, 1), tx = -this.serveSide * sv.d * (HW * 0.38) + aim * sv.d * HW * 0.36; b.y = Math.max(1.9, b.y); this.shoot(sv, tx, -sv.d * (HL * 0.54 - 0.5), 12 + 6 * sv.pow); this.hot = sv.pow; } else if (q > 0.34) sv.sw = { q: -1 + (q - 0.34) / 0.28, side: 2, sp: 0 }; } }
+    if (this.ph === 'rally' || this.ph === 'over') {
+      if (this.ph === 'rally') this.tc -= dt; this.bv.y -= G * dt; const oz = b.z; b.addScaledVector(this.bv, dt); if (oz * b.z < 0 && b.y < NET && Math.abs(b.x) < HW + 0.5 && this.ph === 'rally') { b.z = oz > 0 ? 0.1 : -0.1; this.bv.set(this.bv.x * 0.1, 0, -this.bv.z * 0.06); sfx.net(); this.point(this.rc, 'بالشبكة'); }
+      if (b.y < 0.085 && this.bv.y < 0) { b.y = 0.085; if (Math.abs(this.bv.y) > 0.5) { sfx.bounce(); this.sparks.burst(b.x, 0.05, b.z, 7, { speed: 1.1, up: 0.5, size: 0.09, colors: ['#cfe6ff', '#ffffff'], life: 0.35, g: 2, a: 0.6 }); } this.bv.y *= -0.74; this.bv.x *= 0.8; this.bv.z *= 0.8; if (this.ph === 'rally') { this.bounces++; if (this.bounces === 1 && this.out) this.point(this.rc, 'برا!'); else if (this.bounces > 1) this.point(this.hitter); } }
+      if (this.ph === 'rally') {
+        const o = this.rc; if (o.cpu) { if (o.cpuErr === null) { const hard = this.att ? 0.05 : clamp(0.2 - this.L * 0.045 + (this.hot > 0.95 ? 0.16 : 0) + this.rally * 0.012, 0.04, 0.5); o.will = Math.random() > hard; o.cpuErr = rand(-0.5, 0.5); o.aimC = rand(-1, 1) * (0.55 + this.L * 0.12); o.pow = rand(0.25, 0.62) + this.L * 0.07; } if (o.will && !o.swung && this.tc < 0.17) { o.swung = true; o.sw = { q: -1, side: o.back, sp: 1 / 0.17, hit: 1 }; } }
+        if (o.swung && this.tc <= 0 && this.tc > -0.35 && o.sw?.hit) { o.sw.hit = 0; this.contact(o); } else if (Math.abs(b.z) > HL + 4.4) this.point(this.hitter);
+      }
+    }
+    if (this.ph === 'over' && this.phT > (this.match ? 1.6 : 2.1) && live) { if (this.match) this.finish(this.score()); else this.place(); }
+    // landing spot and timing ring
+    const o = this.rc, show = this.ph === 'rally' && o && (o.slot || this.att) && !o.swung; this.spot.material.opacity = damp(this.spot.material.opacity, show ? 0.85 : 0, 14, dt); this.cue.material.opacity = damp(this.cue.material.opacity, show ? 0.9 : 0, 14, dt); if (show) { this.spot.position.x = this.cue.position.x = this.meet.x; this.spot.position.z = this.cue.position.z = this.meet.z; this.cue.scale.setScalar(0.36 + Math.max(0, this.tc - 0.1) * 1.6); }
+    for (const f of this.F) this.player(f, dt);
+    this.ball.rotation.x += dt * 14; this.bt.update(b, this.cams[0].c, this.ph === 'rally' ? 0.35 + (this.hot || 0) * 0.55 : 0); this.cr.mood = damp(this.cr.mood, this.ph === 'rally' ? 0.12 : 0.3, 0.6, dt); for (const fl of this.flags) { const p = fl.geometry.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i) + 0.75; p.setZ(i, Math.sin(this.T * 5 + fl.userData.k - x * 4) * 0.1 * x); } p.needsUpdate = true; }
+    const um = this.umpire; Pose.idle(um.p, this.T); um.p.hip.set(0, -0.38, -0.12); um.p.footL.set(0.12, 0.42, 0.3); um.p.footR.set(-0.12, 0.42, 0.3); um.p.handL.set(0, -0.3, 0.22); um.p.handR.set(0, -0.3, 0.22); um.p.headR.y = clamp(-b.z / 9, -1, 1) * 0.75; um.blend(dt); this.camera(dt);
+  }
+  player(f, dt) {
+    const A = f.act, S = f.s, b = this.ball.position, rec = this.ph === 'rally' && this.rc === f; if (rec) f.react -= dt; let gx = f.tx, gz = f.tz; if (this.ph === 'rally' && !rec) { gx = f.tx = damp(f.tx, b.x * 0.25, 2, dt); gz = f.tz = f.d * CZ; }
+    const mx = f.cpu ? 4.6 + this.L * 0.25 : 5.6, go = !rec || f.react < 0, dx = gx - f.x, dz = gz - f.z, sp = go ? mx : 0; f.vx = damp(f.vx, clamp(dx * 7, -sp, sp), 12, dt); f.vz = damp(f.vz, clamp(dz * 7, -sp, sp), 12, dt); if (this.st !== 'end') { f.x += f.vx * dt; f.z += f.vz * dt; } const v = Math.hypot(f.vx, f.vz); f.ph += dt * (4 + v * 2.6);
+    const own = f.vx * f.d, over = this.ph === 'over' && this.phT > 0.35, sd = this.server === f.i && (this.ph === 'ready' || this.ph === 'toss' || this.st === 'count'); S.t = this.T + f.i; S.run = clamp(own / 4, -1, 1); S.runZ = clamp(-f.vz * f.d / 4, -1, 1); S.phase = f.ph; S.toss = 0; S.sw = null;
+    if (f.sw) { const w = f.sw; if (w.sp) w.q += dt * (w.q < 0 ? w.sp : 4.5); S.sw = { q: w.q, side: w.side, k: w.q > 0.8 ? 1 - ease((w.q - 0.8) / 0.4) : 1 }; if (w.q > 1.2) f.sw = null; } else if (rec && this.tc < 0.55) S.sw = { q: -1, side: f.back, k: ease((0.55 - this.tc) / 0.25) * 0.85 };
+    if (this.st === 'end' && this.match) (f === this.match ? Pose.cheer : Pose.sad)(A.p, this.T); else if (over && v < 1.2) { if (f === this.pw) Pose.fist(A.p, this.T); else Pose.idle(A.p, this.T), A.p.headR.x = 0.25; } else { if (sd && !f.sw) S.toss = this.ph === 'toss' ? ease(this.toss / 0.3) : 0; Pose.tennis(A.p, S); if (sd && !f.sw && this.ph !== 'toss') { A.p.hip.y = -0.03; A.p.spineR.x = 0.08; A.p.handL.set(-0.02, -0.16, 0.27); A.p.handR.set(-0.1, -0.3, 0.12); } }
+    A.blend(dt, f.sw ? 34 : 13); A.root.position.set(f.x, 0, f.z); A.root.rotation.y = damp(A.root.rotation.y, (f.d > 0 ? Math.PI : 0) + (this.st === 'end' && this.n < 2 && f.i === 0 ? Math.PI : 0), 5, dt);
+    // racket: grip in the right hand, pointing on from the forearm, strings facing the net
+    const H = A.a.wPos('handR', new V3()), E = A.a.wPos('foreR', new V3()), dir = H.clone().sub(E).normalize(), q = f.sw ? clamp(f.sw.q, -1, 1.2) : S.sw ? -1 : 9; let up = q > 2 ? 0.95 : f.sw?.side === 2 ? 0.9 * (1 - clamp(q)) - 0.2 : 0.12 + 0.35 * clamp(-q) + 0.5 * clamp(q); dir.y *= 0.4; dir.y += up; if (f.sw && f.sw.side !== 2) { const k = 1 - Math.min(1, Math.abs(q) * 1.3); dir.x += f.back * f.d * 1.1 * k; if (f.sw.hit || q < 0.25) dir.y = dir.y * (1 - k) + clamp((b.y - H.y) * 2, -1, 0.9) * k; } dir.normalize(); f.rd = f.rd ? f.rd.lerp(dir, 1 - Math.exp(-dt * 30)).normalize() : dir; const fw = new V3(0, 0, -f.d); if (q > 2) fw.set(f.d * -0.7, 0, -f.d * 0.7); const X = new V3().crossVectors(f.rd, fw).normalize(), Z = new V3().crossVectors(X, f.rd); f.racket.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(X, f.rd, Z)); f.racket.position.copy(H).addScaledVector(f.rd, 0.02);
+    f.tp = damp(f.tp || 0, f.sw && q > -0.9 && q < 0.9 ? 0.8 : 0, 18, dt); f.trail.update(H.clone().addScaledVector(f.rd, 0.5), this.cams[0].c, f.tp);
+  }
+  introCam(dt) { const t = this.stT * 0.22 + 0.5; for (let i = 0; i < this.n; i++) this.cams[i].to(new V3(Math.sin(t + i * Math.PI) * 8.4, 3.1, Math.cos(t + i * Math.PI) * 11), new V3(0, 0.9, 0), dt, 3); }
+  camera(dt) {
+    if (this.st === 'intro' && !this.att) return; const b = this.ball.position; if (this.att) { const t = this.T * 0.1 + 0.5; this.cams[0].to(new V3(Math.sin(t) * 3.4 + 3.4, 2.9, 12.4), new V3(b.x * 0.15 + 0.4, 0.9, 1), dt, 2.4); return; }
+    for (let i = 0; i < this.n; i++) { const f = this.F[i], e = this.st === 'end' && this.match; if (e) { const w = this.match; this.cams[i].to(new V3(w.x + 1.3, 1.5, w.z + (this.n > 1 || w.i ? -w.d * 3 : w.d * 3)), new V3(w.x, 1.05, w.z), dt, 2.5); } else this.cams[i].to(new V3(f.x * 0.62, 3.0, f.d * (HL + 3.75)), new V3(f.x * 0.42 + b.x * 0.12, 0.62, f.d * 1.1), dt, 4.5); }
+  }
+  score() { const w = this.match; return { winner: w.i, scores: this.F.map((f) => f.won * 100 + f.games * 400 + f.perfect * 25), stats: this.F.map((f) => [['نقاط', f.won], ['ضربات ممتازة', f.perfect], ['أطول تبادل', this.bestRally]]), names: this.F.map((f) => f.p.name) }; }
+  finale(r) { const w = this.F[r.winner]; this.tip(''); w.act.a.setFace('laugh'); this.F[1 - r.winner].act.a.setFace('sad'); this.sparks.confetti(w.x, 3, w.z, 160, 2); sfx.cheer(1); if (this.n > 1 || r.winner === 0) sfx.win(); else sfx.lose(); this.cr.mood = 1; }
+}
