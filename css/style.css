@@ -90,3 +90,7 @@ body.keys .foc,.hov,button:focus-visible,input:focus-visible{border-color:#fff!i
 .bar .logo{white-space:nowrap}.pbtn.mid,.pbtn.low{right:auto;left:50%;transform:translateX(-50%)}.pbtn.mid{bottom:auto;top:50%;transform:translate(-50%,-50%);opacity:.9}.pbtn.low{bottom:24px}
 @media(orientation:portrait){.howto .btn{justify-content:center;text-align:center}#home .bar .logo span{display:none}.ppl{flex-wrap:nowrap}.ppl button:not(.sel):not(.btn){font-size:0;gap:0;padding:4px}}
 @media(max-height:480px){.foot{display:none!important}.hero h1{font-size:44px}.hero p{font-size:13px;max-width:30em}.sheet h2{font-size:24px}.opt svg{height:24px}}
+#xf{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;opacity:0}
+.hero>*{animation:heroIn .2s ease-out both}@keyframes heroIn{from{opacity:0;transform:translateX(14px)}}
+/* the preview cross-fade stays on when system animations are off: the owner wants it smooth; the hero drops its slide */
+@keyframes heroFade{from{opacity:0}}@media(prefers-reduced-motion:reduce){#xf{transition-duration:.24s!important}.dock .tile{transition-duration:.18s!important}.hero>*{animation-name:heroFade}}

@@ -38,22 +38,37 @@ const bar = (v) => $('#load').style.setProperty('--p', v); let E, hud, input, sc
 async function boot() {
   bar(0.1); try { E = new Engine($('#gl')); } catch { $('#load').innerHTML = '<p>هالمتصفح ما يشغل ألعاب ثلاثية الأبعاد. جرب Chrome أو Edge.</p>'; return; }
   hud = new Hud($('#hud'), E); input = new Input($('#pip')); await Promise.all([loadKit().then(() => bar(0.5)), loadCrowd().catch(() => 0), document.fonts.load('40px Lalezar', 'دوون').catch(() => 0), document.fonts.load('600 20px "Readex Pro"', 'دوون').catch(() => 0)]); bar(0.65);
-  chrome(); buildHome(); wire(); bar(0.8); await attract(GAMES[0].id, true); bar(1); requestAnimationFrame((t) => { last = t; requestAnimationFrame(loop); }); show('home'); setTimeout(() => $('#load').classList.add('out'), 150); window.MC = { tick, get G() { return G || bg; }, E, input, go: startMatch, show, get state() { return { scr, paused, M: cm }; } };
+  chrome(); buildHome(); wire(); bar(0.8); await prebuild((k2) => bar(0.8 + 0.2 * k2)); bg = bgs.get(GAMES[0].id); requestAnimationFrame((t) => { last = t; requestAnimationFrame(loop); }); show('home'); setTimeout(() => $('#load').classList.add('out'), 150); window.MC = { tick, get G() { return G || bg; }, E, input, go: startMatch, show, get state() { return { scr, paused, M: cm }; } };
 }
 let last = 0; function loop(now) { requestAnimationFrame(loop); const dt = Math.min(0.05, (now - last) / 1000); last = now; tick(dt); }
 function tick(dt) {
-  input.update(dt); pointer(dt); let S = null; if (scr === 'cast') { wardrobe.update(dt); S = wardrobe.views(); } else if (G) { if (!paused) G.update(dt); S = G.views(); } else if (bg) { bg.update(dt); S = bg.views(); const c = S[0].camera, W = E.W, H = E.H; if (E.portrait) c.setViewOffset(W, H, 0, H * 0.16, W, H); else c.setViewOffset(W, H, W * (scr === 'home' ? 0.13 : 0.2), 0, W, H); } if (S) E.render(S, dt);
+  input.update(dt); pointer(dt); let S = null; if (scr === 'cast') { wardrobe.update(dt); S = wardrobe.views(); } else if (G) { if (!paused) G.update(dt); S = G.views(); } else if (bg) { bg.update(dt); S = bgViews(bg); } if (S) E.render(S, dt);
 }
 const veil = (v) => { $('#veil').classList.toggle('on', v); return new Promise((r) => setTimeout(r, v ? 290 : 20)); };
 
 // ------------------------------------------------------------------ live pictures behind the menus
-const bgs = new Map(); let bg = null, bgJob = 0;
-async function attract(id, now) {
-  const job = ++bgJob; if (!now) await new Promise((r) => setTimeout(r, 320)); if (job !== bgJob || G || scr === 'cast') return; let g = bgs.get(id); if (g && g === bg) return;
-  if (!g) { if (!now) await veil(true); g = new (game(id).C)({ E, hud, input, loop: () => dropBg(id) }, { mode: 'attract', players: [0, 1].map((i) => ({ ...people[i], color: COLORS[i] })), level: 2, seed: 7 }); for (let i = 0; i < 40; i++) g.update(0.033); await E.warm(g.scene, g.views()[0].camera); g.begin(); bgs.set(id, g); if (TOUCH && bgs.size > 2) { const [a, b] = bgs.entries().next().value; if (b !== bg) { bgs.delete(a); b.dispose(); } } }
-  else if (!now) await veil(true); if (job === bgJob) bg = g; veil(false);
+// All five are built under the loading screen, so hovering a tile only has to cross-fade between them.
+const bgs = new Map(), making = new Map(); let bg = null, bgWant = null;
+function bgViews(g) { const S = g.views(), c = S[0].camera, W = E.W, H = E.H; if (E.portrait) c.setViewOffset(W, H, 0, H * 0.16, W, H); else c.setViewOffset(W, H, W * (scr === 'home' ? 0.13 : 0.2), 0, W, H); return S; }
+function make(id) {
+  if (bgs.has(id)) return Promise.resolve(bgs.get(id));
+  if (!making.has(id)) making.set(id, (async () => {
+    const g = new (game(id).C)({ E, hud, input, loop: () => dropBg(id) }, { mode: 'attract', players: [0, 1].map((i) => ({ ...people[i], color: COLORS[i] })), level: 2, seed: 7 }); for (let i = 0; i < 40; i++) g.update(0.033); await E.warm(g.scene, g.views()[0].camera); g.begin();
+    E.render(bgViews(g), 0); if (bg) E.render(bgViews(bg), 0); // send its textures to the graphics card now, not on the first hover
+    bgs.set(id, g); making.delete(id); if (TOUCH && bgs.size > 2) for (const [a, o] of bgs) if (o !== bg && a !== id) { bgs.delete(a); o.dispose(); break; } return g;
+  })());
+  return making.get(id);
 }
-function dropBg(id) { const g = bgs.get(id); bgs.delete(id); if (bg === g) { bg = null; attract(id, true); } setTimeout(() => g.dispose(), 100); }
+async function prebuild(step) { const ids = TOUCH ? [GAMES[0].id] : GAMES.map((g) => g.id); for (let i = 0; i < ids.length; i++) { await make(ids[i]); step?.((i + 1) / ids.length); await new Promise((r) => setTimeout(r, 0)); } }
+function swap(g) {
+  if (g === bg) return; if (bg) { // keep the picture now on screen in #xf and fade it away over the new one
+    const c = $('#xf'), x = c.getContext('2d'), src = E.r.domElement; if (c.width !== src.width || c.height !== src.height) { c.width = src.width; c.height = src.height; c.style.opacity = 0; }
+    const o = +getComputedStyle(c).opacity; E.render(bgViews(bg), 0); x.globalAlpha = 1 - o; x.drawImage(src, 0, 0); c.style.transition = 'none'; c.style.opacity = 1; void c.offsetWidth; c.style.transition = 'opacity .24s ease-out'; c.style.opacity = 0;
+  }
+  bg = g;
+}
+function attract(id) { bgWant = id; const show1 = (g) => { if (bgWant === id && !G && scr !== 'cast') swap(g); }; if (bgs.has(id)) show1(bgs.get(id)); else make(id).then(show1); }
+function dropBg(id) { const old = bgs.get(id); if (!old) return; bgs.delete(id); setTimeout(async () => { const g = await make(id); if (bg === old) swap(g); old.dispose(); }, 0); }
 function refreshBgs() { for (const g of bgs.values()) g.dispose(); bgs.clear(); bg = null; }
 
 // small round portraits
@@ -71,10 +86,10 @@ const sndUi = () => $$('.snd').forEach((b) => { b.innerHTML = svg(vol.on ? 'on' 
 function buildHome() {
   $('#dock').innerHTML = TILES.map((t, i) => `<button class="tile ${t.id}" data-f data-tile="${i}" style="${t.C ? `background-image:url(assets/tiles/${t.id}.jpg)` : `background-image:url(assets/tiles/${t.id}.jpg)`}"><span>${t.name}</span></button>`).join(''); $$('#dock .tile').forEach((e, i) => { e.addEventListener('focus', () => pick(i)); e.addEventListener('pointerenter', (v) => { if (v.pointerType === 'mouse') pick(i); }); }); pick(0, true);
 }
-function pick(i, force) { if (cur === i && !force) return; cur = i; const t = TILES[i]; $$('#dock .tile').forEach((e, j) => e.classList.toggle('cur', j === i)); const b = best[t.id]; $('#hero').innerHTML = `<h1>${t.name}</h1><p>${t.text}</p><div class="row"><button class="btn main" data-f data-a="open">${t.id === 'cast' ? 'افتح الخزانة' : 'العب'}</button>${b ? `<div class="best">أعلى نتيجة <b>${num(b.s)}</b> ${esc(b.n)}</div>` : ''}</div>`; if (!force) { sfx.move(); $$('#dock .tile')[i].scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' }); } if (t.C) attract(t.id, force && !bg); }
+function pick(i, force) { if (cur === i && !force) return; cur = i; const t = TILES[i]; $$('#dock .tile').forEach((e, j) => e.classList.toggle('cur', j === i)); const b = best[t.id]; $('#hero').innerHTML = `<h1>${t.name}</h1><p>${t.text}</p><div class="row"><button class="btn main" data-f data-a="open">${t.id === 'cast' ? 'افتح الخزانة' : 'العب'}</button>${b ? `<div class="best">أعلى نتيجة <b>${num(b.s)}</b> ${esc(b.n)}</div>` : ''}</div>`; if (!force) { sfx.move(); $$('#dock .tile')[i].scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' }); } if (t.C) attract(t.id); }
 function show(s, html) {
   scr = s; $$('.ui').forEach((e) => e.classList.toggle('on', e.id === s)); B.classList.toggle('menu', s === 'home' || s === 'setup' || s === 'party'); B.classList.toggle('playing', s === 'play'); if (html !== undefined) $('#' + s).innerHTML = html;
-  if (s === 'home') { $$('.nm0').forEach((e) => { e.textContent = people[0].name; }); faces($('#home')); music('home'); crowdLevel(0); if (!bg) attract(TILES[cur].C ? TILES[cur].id : 'boxing', true); pick(cur, true); focus($$('#dock .tile')[cur]); } else focus($('[data-first]', $('#' + s)) || $('[data-f]', $('#' + s)));
+  if (s === 'home') { $$('.nm0').forEach((e) => { e.textContent = people[0].name; }); faces($('#home')); music('home'); crowdLevel(0); if (!bg) attract(TILES[cur].C ? TILES[cur].id : 'boxing'); pick(cur, true); focus($$('#dock .tile')[cur]); } else focus($('[data-first]', $('#' + s)) || $('[data-f]', $('#' + s)));
 }
 
 // ------------------------------------------------------------------ setting up a match
@@ -95,7 +110,7 @@ function party(f) {
 // ------------------------------------------------------------------ playing. match: {id, who:[people index], mode, quick, turn, res:[], party}
 async function startMatch(m) { if (busy) return; busy = true; cm = { turn: 0, res: [], ...m }; await launch(); busy = false; }
 async function launch() {
-  await veil(true); bgJob++; if (G) { const o = G; G = null; o.dispose(); } const g = game(cm.id), turns = cm.mode === 'turns', split = cm.mode === 'split', idx = split ? [0, 1] : turns ? [cm.turn] : [0]; input.setPlayers(split ? 2 : 1); input.game = true; input.down.clear(); paused = false;
+  await veil(true); bgWant = null; if (G) { const o = G; G = null; o.dispose(); } const g = game(cm.id), turns = cm.mode === 'turns', split = cm.mode === 'split', idx = split ? [0, 1] : turns ? [cm.turn] : [0]; input.setPlayers(split ? 2 : 1); input.game = true; input.down.clear(); paused = false;
   const P = idx.map((i, j) => ({ ...people[cm.who[i]], color: COLORS[i], slot: input.slots[j] })), lv = turns || cm.quick ? 1 : level[cm.id] || 0, g2 = new g.C({ E, hud, input, card: howto, done: matchDone }, { players: P, mode: split ? 'split' : 'solo', level: lv + (cm.id === 'boxing' ? 0 : 0), quick: cm.quick, noRival: turns, seed: turns ? cm.seed || (cm.seed = (Math.random() * 1e9) | 0) : 0 });
   for (let i = 0; i < 3; i++) g2.update(0.016); await E.warm(g2.scene, g2.views()[0].camera); G = g2; bg = null; show('play', `<button class="pill sq pbtn ${TOUCH ? (split ? 'mid' : 'low') : ''}" data-a="pause" aria-label="إيقاف مؤقت">${svg('pause')}</button>`); G.begin(); if (TOUCH) pads(g); E.render(G.views(), 0); veil(false);
 }
@@ -133,7 +148,7 @@ const wardrobe = {
     if (!this.s) { const s = this.s = new THREE.Scene(); s.environment = E.env; s.environmentIntensity = 0.5; sky(s, '#0c1236', '#1d6f86', '#16204a', 60); const a = new THREE.DirectionalLight('#fff1de', 1.7), b = new THREE.DirectionalLight('#7fd8ff', 1), c = new THREE.DirectionalLight('#ff9a5a', 1.1); a.position.set(2, 4, 4); a.castShadow = true; a.shadow.mapSize.set(2048, 2048); Object.assign(a.shadow.camera, { left: -1.6, right: 1.6, top: 2.2, bottom: -1, near: 1, far: 10 }); a.shadow.normalBias = 0.01; b.position.set(-3, 2.5, -2); c.position.set(3, 1.5, -3); s.add(a, b, c, new THREE.HemisphereLight('#cfe4ff', '#3a2440', 0.8)); const t = tex(1024, 1024, (g, w) => { g.fillStyle = '#16204a'; g.fillRect(0, 0, w, w); g.strokeStyle = '#ff7a1a'; g.lineWidth = 22; g.beginPath(); g.arc(w / 2, w / 2, w * 0.46, 0, 7); g.stroke(); text(g, 'دوون', w / 2, w * 0.8, 170, '#ffe7c7'); }); const d = mesh(new THREE.CylinderGeometry(0.95, 1.02, 0.14, 72), [M('#ff7a1a', 0.4), M('#fff', 0.45, { map: t }), M('#16204a')], 0, -0.071, 0, { parent: s }); d.rotation.y = -Math.PI / 2; mesh(new THREE.CircleGeometry(14, 48).rotateX(-Math.PI / 2), M('#1a3a66', 0.5), 0, -0.145, 0, { parent: s, cast: false }); this.sp = new Sparks(s, 160); this.cam = new Cam(30); this.act = new Actor(people[0].look, s); this.cam.snap(new THREE.Vector3(0, 1.2, 6), new THREE.Vector3(0, 0.9, 0)); }
     this.was = JSON.stringify(people); this.act.a.setLook(people[this.who].look); show('cast'); this.ui();
   },
-  async close() { savePeople(); if (JSON.stringify(people) !== this.was) refreshBgs(); await veil(true); show('home'); veil(false); },
+  async close() { savePeople(); await veil(true); if (JSON.stringify(people) !== this.was) { refreshBgs(); await prebuild(); } show('home'); veil(false); },
   set(k2, v) { const l = people[this.who].look; l[k2] = v; people[this.who].look = fitLook(l); this.act.a.setLook(people[this.who].look); this.act.a.setFace(['grin', 'laugh', 'cool'][Math.floor(Math.random() * 3)], 1.1); this.pop = 0.5; this.sp.burst(0, 1, 0.3, 14, { speed: 2, size: 0.06, colors: ['#ffc933', '#ff7a1a', '#19c7c0'], k: 1.5, life: 0.5 }); sfx.sel(); this.ui(`[data-w="${k2}:${v}"]`); },
   ui(f) {
     const p = people[this.who], l = p.look, b = l.build, ch = (t, k2, list, names) => `<div><h3>${t}</h3><div class="grid">${list.map((v) => `<button data-f data-w="${k2}:${v}" class="${l[k2] === v ? 'sel' : ''}">${names[v]}</button>`).join('')}</div></div>`, sw = (t, k2, list) => `<div><h3>${t}</h3><div class="grid">${list.map((c, i) => `<button data-f data-w="${k2}:${i}" class="sw ${l[k2] === i ? 'sel' : ''}" style="--c:${c}" aria-label="${t} ${i + 1}"></button>`).join('')}</div></div>`;
