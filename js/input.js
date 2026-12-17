@@ -46,7 +46,7 @@ export class Input {
   release(code) { this.down.delete(code); this.onUp?.(code); }
   calibrate() { for (const s of this.slots) { s.body.calibrate(); s.clear(); } }
   // look for as many people as there are players: one person costs half the time of two
-  async poses() { if (!this.lm || this.np === this.n || this.hold) return; this.hold = true; try { do { this.np = this.n; await this.lm.setOptions({ numPoses: this.np }); } while (this.np !== this.n); } catch { /* keeps the old number */ } this.hold = false; if (this.cost) this.cost = { n: -12, ms: 0 }; }
+  async poses() { if (this.wk) { if (this.np !== this.n) { this.np = this.n; this.wk.postMessage({ k: 'n', n: this.n }); } return; } if (!this.lm ||this.np === this.n || this.hold) return; this.hold = true; try { do { this.np = this.n; await this.lm.setOptions({ numPoses: this.np }); } while (this.np !== this.n); } catch { /* keeps the old number */ } this.hold = false; if (this.cost) this.cost = { n: -12, ms: 0 }; }
   setPlayers(n) { this.n = n; if (this.cam.on) this.poses(); this.onPlayers?.(n); for (const s of this.slots) { s.body.reset(); s.clear(); s.arms = null; s.seen = false; s.log = {}; s.hand = 'R'; s.last = null; } }
 
   // ---------------------------------------------------------------- camera
@@ -56,16 +56,45 @@ export class Input {
       if (!navigator.mediaDevices?.getUserMedia) throw new Error('nocam'); st('asking');
       const ms = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 60 } }, audio: false });
       this.video.srcObject = ms; await this.video.play(); st('loading');
-      const V = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs'), fs = await V.FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm');
-      this.mk = async (m) => { const o = (d) => ({ baseOptions: { modelAssetPath: `https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_${m}/float16/1/pose_landmarker_${m}.task`, delegate: d }, runningMode: 'VIDEO', numPoses: this.n, minPoseDetectionConfidence: 0.6, minPosePresenceConfidence: 0.6, minTrackingConfidence: 0.6 }); try { return await V.PoseLandmarker.createFromOptions(fs, o('GPU')); } catch { return V.PoseLandmarker.createFromOptions(fs, o('CPU')); } };
-      this.model = matchMedia('(pointer:coarse)').matches ? 'lite' : 'full'; this.np = this.n; this.lm = await this.mk(this.model); this.poses(); this.cost = { n: 0, ms: 0 }; this.cam.on = true; this.vt = this.ct = -1; this.ts = 0; this.frames(); st('on'); return true;
+      this.model = matchMedia('(pointer:coarse)').matches ? 'lite' : 'full'; this.np = this.n; this.vt = this.ct = -1; this.ts = 0; this.inflight = false;
+      if (await this.worker()) { this.cam.on = true; this.frames(); st('on'); return true; } // reads the body on its own thread
+      await this.local(); this.cam.on = true; this.frames(); st('on'); return true;
     } catch (e) { this.stopCamera(); st(e.name === 'NotAllowedError' ? 'denied' : 'failed'); return false; }
   }
+  // the body read on the game thread (the old way): browsers without workers, or a computer where the worker turned out slow
+  async local() {
+      const V = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs'), fs = await V.FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm');
+      this.mk = async (m) => { const o = (d) => ({ baseOptions: { modelAssetPath: `https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_${m}/float16/1/pose_landmarker_${m}.task`, delegate: d }, runningMode: 'VIDEO', numPoses: this.n, minPoseDetectionConfidence: 0.6, minPosePresenceConfidence: 0.6, minTrackingConfidence: 0.6 }); try { return await V.PoseLandmarker.createFromOptions(fs, o('GPU')); } catch { return V.PoseLandmarker.createFromOptions(fs, o('CPU')); } };
+      this.model = matchMedia('(pointer:coarse)').matches ? 'lite' : 'full'; this.np = this.n; this.lm = await this.mk(this.model); this.poses(); this.cost = { n: 0, ms: 0 }; this.vt = this.ct = -1;
+  }
+  // every 4 s: if the worker reads far fewer pictures than the camera gives (its GPU is busy with the game), go back to the game thread
+  rate(w) {
+    const now = performance.now(), R = this.wr || (this.wr = { t: now, n: 0, v: this.vf || 0 }); R.n++; if (now - R.t < 4000) return;
+    const got = R.n / ((now - R.t) / 1000), cam = ((this.vf || 0) - R.v) / ((now - R.t) / 1000); this.wrate = got; this.wr = null;
+    if (got < 12 && cam > 20 && this.wk === w && !this.hold) { this.hold = true; this.wk = null; w.terminate(); this.inflight = false; this.local().catch(() => this.stopCamera()).finally(() => { this.hold = false; }); }
+  }
   // every real camera picture once, with the time it was taken (currentTime alone also moves between pictures)
-  frames() { const v = this.video; if (!v.requestVideoFrameCallback) return; const cb = (now, m) => { if (!v.srcObject) return; this.fresh = (m.captureTime ?? m.expectedDisplayTime ?? now) / 1000; v.requestVideoFrameCallback(cb); }; v.requestVideoFrameCallback(cb); }
-  stopCamera() { for (const t of this.video.srcObject?.getTracks() || []) t.stop(); this.video.srcObject = null; this.cam.on = false; this.cam.state = 'off'; for (const s of this.slots) { s.cam = s.seen = false; s.arms = null; } }
+  frames() { const v = this.video; if (!v.requestVideoFrameCallback) return; const cb = (now, m) => { if (!v.srcObject) return; this.fresh = (m.captureTime ?? m.expectedDisplayTime ?? now) / 1000; this.vf = (this.vf || 0) + 1; v.requestVideoFrameCallback(cb); }; v.requestVideoFrameCallback(cb); }
+  // the body is read in js/pose-worker.js; if that cannot start (old browser), the game thread reads it as before
+  worker() {
+    if (/[?&]main\b/.test(location.search) || typeof Worker === 'undefined' || typeof createImageBitmap === 'undefined' || typeof OffscreenCanvas === 'undefined') return Promise.resolve(false);
+    return new Promise((ok) => {
+      let w; try { w = new Worker(new URL('./pose-worker.js', import.meta.url)); } catch { return ok(false); }
+      const fail = () => { clearTimeout(tm); w.terminate(); if (this.wk === w) this.wk = null; ok(false); }, tm = setTimeout(fail, 30000);
+      w.onerror = (e) => { e.preventDefault?.(); if (this.wk !== w) fail(); };
+      w.onmessage = (e) => {
+        const m = e.data;
+        if (m.k === 'ready') { clearTimeout(tm); this.wk = w; this.wr = null; this.model = m.model; this.wgpu = m.gpu; ok(true); }
+        else if (m.k === 'err') fail();
+        else if (m.k === 'r' || m.k === 'skip') { this.inflight = false; if (m.k === 'r' && this.wk === w && this.cam.on) { this.model = m.model; this.wms = m.ms; this.people(m.lm, m.wl, m.dt, m.a); this.rate(w); } }
+      };
+      w.postMessage({ k: 'init', model: this.model, n: this.n });
+    });
+  }
+  stopCamera() { if (this.wk) { this.wk.terminate(); this.wk = null; } this.inflight = false; for (const t of this.video.srcObject?.getTracks() || []) t.stop(); this.video.srcObject = null; this.cam.on = false; this.cam.state = 'off'; for (const s of this.slots) { s.cam = s.seen = false; s.arms = null; } }
   track() {
-    const v = this.video; if (!this.cam.on || this.hold || v.readyState < 2 || (v.requestVideoFrameCallback && this.fresh === null ? performance.now() - (this.last || 0) < 150 || v.currentTime === this.ct : v.currentTime === this.ct)) return; this.ct = v.currentTime; const now = performance.now(), ft = this.fresh ?? v.currentTime, vd = ft - this.vt, dt = vd > 0.008 && vd < 0.2 ? vd : clamp((now - (this.last || now - 33)) / 1000, 0.008, 0.12); this.vt = ft; this.fresh = null; this.last = now; this.ts = Math.max(this.ts + 1, now);
+    const v = this.video; if (!this.cam.on || this.hold || this.inflight || v.readyState < 2 || (v.requestVideoFrameCallback && this.fresh === null ? performance.now() - (this.last || 0) < 150 || v.currentTime === this.ct : v.currentTime === this.ct)) return; this.ct = v.currentTime; const now = performance.now(), ft = this.fresh ?? v.currentTime, vd = ft - this.vt, dt = vd > 0.008 && vd < 0.2 ? vd : clamp((now - (this.last || now - 33)) / 1000, 0.008, 0.12); this.vt = ft; this.fresh = null; this.last = now; this.ts = Math.max(this.ts + 1, now);
+    if (this.wk) { this.inflight = true; const w = this.wk, ts = this.ts, a = v.videoWidth / v.videoHeight || 4 / 3; createImageBitmap(v, { resizeWidth: 320, resizeHeight: Math.round(320 / a), resizeQuality: 'low' }).then((bmp) => { if (this.wk !== w) { bmp.close(); return; } w.postMessage({ k: 'f', bmp, ts, dt, a }, [bmp]); }, () => { this.inflight = false; }); return; } // the worker reads it; the answer comes back in worker()
     let r; try { r = this.lm.detectForVideo(v, this.ts); } catch { return; } const C = this.cost; if (++C.n > 8) C.ms += (performance.now() - now - C.ms) * (C.n < 20 ? 0.3 : 0.05); if (C.n === 90 && C.ms > 24 && this.model === 'full') { this.model = 'lite'; this.mk('lite').then((l) => { const o = this.lm; this.lm = l; this.np = 0; o?.close?.(); return this.poses(); }).catch(() => 0); } // slow computer: use the light model
     this.people(r.landmarks || [], r.worldLandmarks || [], dt, v.videoWidth / v.videoHeight || 4 / 3);
   }

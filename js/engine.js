@@ -29,7 +29,14 @@ export class Engine {
     this.comp = new EffectComposer(r, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }));
     this.vp = new ViewsPass(); this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.32, 0.5, 1.15);
     this.comp.addPass(this.vp); this.comp.addPass(this.bloom); this.comp.addPass(new OutputPass());
-    this.q = 1; this.avg = 16; this.hold = 0; this.maxPR = Math.min(window.devicePixelRatio || 1, 1.5); this.resize(); addEventListener('resize', () => this.resize());
+    this.q = 1; this.avg = 16; this.hold = 0; this.fx = 2; this.setMode('pc'); addEventListener('resize', () => this.resize());
+  }
+  // how sharp the picture is. tv: a big screen seen from the sofa, drawn above its own pixels so the edges stay clean;
+  // phone: a small hot device; pc: in between. When frames get slow the effects go first, then the resolution.
+  setMode(m) {
+    const d = window.devicePixelRatio || 1; this.mode = m;
+    this.maxPR = m === 'tv' ? Math.min(2, Math.max(d, 1.25)) : m === 'phone' ? Math.min(d, 1.25) : Math.min(d, 1.5);
+    this.minQ = m === 'tv' ? Math.min(1, 1 / this.maxPR) : m === 'phone' ? 0.5 : 0.6; /* tv never goes below the screen's own pixels */ this.q = 1; this.fx = 2; this.bloom.enabled = true; this.avg = 16; this.hold = 1.5; this.resize();
   }
   resize() {
     this.W = innerWidth || 1280; this.H = innerHeight || 720; const pr = this.maxPR * this.q; this.r.setPixelRatio(pr); this.r.setSize(this.W, this.H, false); this.comp.setPixelRatio(pr); this.comp.setSize(this.W, this.H); this.bloom.resolution.set(this.W / 2, this.H / 2);
@@ -44,9 +51,10 @@ export class Engine {
   async warm(scene, camera) { const r = this.r; r.setRenderTarget(this.comp.renderTarget1); const p = r.compileAsync(scene, camera); r.setRenderTarget(null); await Promise.race([p, new Promise((k) => setTimeout(k, 9000))]); }
   render(views, dt) {
     const R = this.rects(views.length); this.vp.views = views.map((v, i) => ({ ...R[i], ...v })); this.r.info.reset(); this.comp.render(dt);
-    if (dt > 0 && dt < 0.2) { // drop resolution before dropping frames, recover slowly
+    if (dt > 0 && dt < 0.2) { // slow frames: first the glow, then the resolution; quick frames for a while: back up again
       this.avg += (dt * 1000 - this.avg) * 0.04; this.hold -= dt;
-      if (this.hold < 0 && this.avg > 24 && this.q > 0.55) { this.q = Math.max(0.55, this.q - 0.15); this.hold = 2; this.avg = 17; this.resize(); }
+      if (this.hold < 0 && this.avg > 22) { this.hold = 2; this.avg = 17; if (this.fx > 1) { this.fx = 1; this.bloom.enabled = false; } else if (this.q > this.minQ) { this.q = Math.max(this.minQ, this.q - 0.1); this.resize(); } }
+      else if (this.hold < -6 && this.avg < 18) { this.hold = 0; if (this.q < 1) { this.q = Math.min(1, this.q + 0.1); this.resize(); } else if (this.fx < 2) { this.fx = 2; this.bloom.enabled = true; } }
     }
   }
 }
