@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Move Club · كاميرا</title>
+<meta name="theme-color" content="#080c24">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="apple-touch-icon" href="assets/icon-192.png">
+<link rel="icon" href="assets/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lalezar&family=Readex+Pro:wght@400;600&display=swap">
+<link rel="stylesheet" href="css/cam.css">
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/jsm/"}}</script>
+</head>
+<body>
+<video id="v" playsinline muted></video>
+<canvas id="sk"></canvas>
+<div id="top"><b id="st">التليفون كاميرا</b><small id="sub"></small></div>
+<section id="start">
+  <div class="logo"><img src="assets/icon-192.png" alt=""><span>Move Club</span></div>
+  <h1>تليفونك بيصير كاميرا اللعبة</h1>
+  <p>اللعبة تطلع على التلفزيون، والتليفون يشوف حركتك بس. الصورة ما تطلع من التليفون.</p>
+  <label id="ask" hidden>رقم التلفزيون<input id="code" inputmode="numeric" autocomplete="off" maxlength="7" placeholder="123 456" dir="ltr"></label>
+  <button id="go">ابدأ</button>
+  <small id="err"></small>
+</section>
+<nav id="keys" hidden dir="ltr">
+  <button data-k="Escape" class="w">رجوع</button>
+  <button data-k="ArrowLeft">◀</button>
+  <button data-k="ArrowUp">▲</button>
+  <button data-k="ArrowDown">▼</button>
+  <button data-k="ArrowRight">▶</button>
+  <button data-k="Enter" class="ok w">اختيار</button>
+</nav>
+<p id="tip" hidden>وقّف التليفون بالعرض قدامك، على بعد مترين تقريبًا. لازم يبين جسمك كله.</p>
+<script type="module" src="js/phone.js"></script>
+</body>
+</html>

@@ -47,7 +47,7 @@ export class Input {
   calibrate() { for (const s of this.slots) { s.body.calibrate(); s.clear(); } }
   // look for as many people as there are players: one person costs half the time of two
   async poses() { if (!this.lm || this.np === this.n || this.hold) return; this.hold = true; try { do { this.np = this.n; await this.lm.setOptions({ numPoses: this.np }); } while (this.np !== this.n); } catch { /* keeps the old number */ } this.hold = false; if (this.cost) this.cost = { n: -12, ms: 0 }; }
-  setPlayers(n) { this.n = n; if (this.cam.on) this.poses(); for (const s of this.slots) { s.body.reset(); s.clear(); s.arms = null; s.seen = false; s.log = {}; s.hand = 'R'; s.last = null; } }
+  setPlayers(n) { this.n = n; if (this.cam.on) this.poses(); this.onPlayers?.(n); for (const s of this.slots) { s.body.reset(); s.clear(); s.arms = null; s.seen = false; s.log = {}; s.hand = 'R'; s.last = null; } }
 
   // ---------------------------------------------------------------- camera
   async startCamera(onState) {
@@ -75,6 +75,9 @@ export class Input {
     if (this.n < 2) { if (L.length) got[0] = this.slots[0].seen ? near(0) : big(); } else if (L.length > 1) { if (L.length > 2) { L.sort((a, b) => b.size - a.size); L.length = 2; L.sort((a, b) => a.x - b.x); } got[0] = L[0]; got[1] = L[1]; } else if (L.length) { const [a, b] = this.slots, q = L[0].x; got[a.seen && b.seen ? (Math.abs(a.body.px - q) < Math.abs(b.body.px - q) ? 0 : 1) : q < 0.5 ? 0 : 1] = L[0]; }
     for (let i = 0; i < this.n; i++) { const s = this.slots[i], p = got[i]; s.cam = true; if (p) { if (!s.seen && (s.lost || 0) > 0.4) s.body.reset(); s.seen = true; s.lost = 0; s.body.update(p.n, p.w, dt, s, asp); } else { s.lost = (s.lost || 0) + dt; if (s.lost > 0.4) s.seen = false; } }
   }
+  // ---------------------------------------------------------------- a phone as the camera (link.js): the phone reads the picture, only the body points come here
+  remote(on) { if (on) { if (this.video.srcObject) this.stopCamera(); this.rm = { t: this.t, s: -1, a: 4 / 3 }; this.cam.on = true; this.cam.state = 'on'; this.cam.remote = true; } else if (this.rm) { this.rm = null; this.cam.on = false; this.cam.state = 'off'; this.cam.remote = false; for (const s of this.slots) { s.cam = s.seen = false; s.arms = null; } } }
+  feed(m, lm, wl) { const r = this.rm; if (!r || m.s <= r.s) return; r.s = m.s; r.t = this.t; r.a = m.a || r.a; this.people(lm, wl, m.dt || 0.033, r.a); }
   // pointer driven by a raised hand, for menus
   hand() { const s = this.slots[0], a = this.cam.on && s.seen ? s.body.hand() : null; return a && { x: clamp(0.5 + a.v[0], 0.01, 0.99), y: clamp(0.5 + a.v[1], 0.01, 0.99) }; }
 
@@ -87,7 +90,7 @@ export class Input {
     } for (; j < 2; j++) this.gp[j].on = false;
   }
   update(dt) {
-    this.t += dt; this.pads(); this.track(); const D = this.down, k = 1 - Math.exp(-dt * 13);
+    this.t += dt; this.pads(); this.track(); if (this.rm && this.t - this.rm.t > 0.25) { this.rm.t = this.t; this.people([], [], 0.25, this.rm.a); } /* nothing from the phone: nobody is seen */ const D = this.down, k = 1 - Math.exp(-dt * 13);
     for (let i = 0; i < this.n; i++) {
       const s = this.slots[i]; s.follow(dt); let x = 0, c = 0, b = 0, st = 0; KEYS.forEach((m, j) => { if (this.n > 1 && j !== i) return; st |= D.has(m.m) ? 1 : 0; x += (D.has(m.R) ? 1 : 0) - (D.has(m.L) ? 1 : 0); c = Math.max(c, D.has(m.D) ? 1 : 0); b = Math.max(b, D.has(m.U) ? 1 : 0); });
       for (let j = 0; j < 2; j++) { const g = this.gp[j]; if (!g.on || (this.n > 1 && j !== i)) continue; x += g.x; c = Math.max(c, g.y > 0.5 ? 1 : 0); b = Math.max(b, g.block || g.y < -0.5 ? 1 : 0); st |= g.b?.[0] ? 1 : 0; }

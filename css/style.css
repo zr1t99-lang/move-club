@@ -126,3 +126,18 @@ body:has(.lane) #pip{bottom:calc(var(--u)*14.4)}body:has(.howto.chk) #pip{opacit
 body.fin .pbtn{display:none}body.fin .pads button{width:56px;height:56px;font-size:20px}
 /* phone, one player: pause sits on the left edge, clear of the power meter, the dance lane and the buttons */
 .pbtn.low{left:calc(12px + env(safe-area-inset-left));right:auto;top:36%;bottom:auto;transform:none}
+
+/* ---------------------------------------------------------------- a phone as the camera of a TV */
+.sheet.link{z-index:6;background:rgba(10,16,48,.97)}
+.lk{display:flex;gap:calc(var(--u)*2.4);align-items:center}
+.lk .qr{flex:none;width:calc(var(--u)*19);aspect-ratio:1;border-radius:calc(var(--u)*1.2);overflow:hidden;box-shadow:0 0 0 4px var(--or)}.lk .qr svg{display:block;width:100%;height:100%}
+.lk ol{padding:0;list-style:none;counter-reset:s;display:grid;gap:calc(var(--u)*1.1)}
+.lk li{counter-increment:s;display:grid;grid-template-columns:calc(var(--u)*3) 1fr;gap:calc(var(--u)*1);align-items:start;line-height:1.4}
+.lk li::before{content:counter(s);display:grid;place-items:center;width:calc(var(--u)*3);height:calc(var(--u)*3);border-radius:50%;background:var(--or);font:400 calc(var(--u)*1.7)/1 var(--disp)}
+.lk-c{color:var(--soft)}.lk-c bdo{color:#fff;font-weight:600}.lk-c .num{display:inline-block;color:var(--yel);font:400 calc(var(--u)*2.6)/1 var(--disp);letter-spacing:.06em;margin-inline-start:.2em}
+.lk-s{font:400 calc(var(--u)*2.2)/1.2 var(--disp);color:var(--teal)}
+.lk-n{font-size:calc(var(--u)*1.15);color:var(--soft)}
+.pill.tvl.live{border-color:#39e58c}
+html.tch .bar .pill.tvl{display:none}
+.note{position:fixed;top:calc(var(--u)*8);left:50%;transform:translateX(-50%);z-index:20;padding:.6em 1.3em;border-radius:99px;background:rgba(10,16,48,.92);border:2px solid var(--teal);font:400 calc(var(--u)*2)/1.3 var(--disp);pointer-events:none;animation:note 2.8s both}
+@keyframes note{0%{opacity:0;transform:translate(-50%,-8px)}8%,85%{opacity:1;transform:translate(-50%,0)}100%{opacity:0}}
