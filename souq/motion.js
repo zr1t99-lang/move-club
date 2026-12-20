@@ -12,15 +12,37 @@ export class Motion {
     this.sens = 1;
   }
   async start(status) {
-    if (!navigator.mediaDevices?.getUserMedia) throw Object.assign(new Error('nocam'), { name: 'NoCamera' });
+    const fail = (step, e) => { const x = e instanceof Error ? e : new Error(String(e?.message || e)); x.step = step; if (e?.name) try { x.name = e.name; } catch { /* read-only */ } throw x; };
+    const within = (p, ms, what) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error(what + ' timed out')), ms))]);
+    if (!navigator.mediaDevices?.getUserMedia) fail('camera', Object.assign(new Error('no camera API'), { name: 'NoCamera' }));
     status?.('asking');
-    const st = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } }, audio: false });
-    const v = this.video; v.srcObject = st; v.muted = true; v.setAttribute('playsinline', ''); await v.play();
+    const v = this.video;
+    if (!v.srcObject) {
+      let st; try { st = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } }, audio: false }); } catch (e) { fail('camera', e); }
+      v.srcObject = st; v.muted = true; v.setAttribute('playsinline', ''); try { await v.play(); } catch (e) { fail('play', e); }
+    }
     status?.('loading');
     if (!this.lm) {
-      const V = await import(`${CDN}/vision_bundle.mjs`), fs = await V.FilesetResolver.forVisionTasks(`${CDN}/wasm`);
+      let V, fs; this.log = [];
+      try { V = await within(import(`${CDN}/vision_bundle.mjs`), 30000, 'library'); } catch (e) { fail('library', e); }
+      try { fs = await within(V.FilesetResolver.forVisionTasks(`${CDN}/wasm`), 30000, 'wasm'); } catch (e) { fail('wasm', e); }
       const o = (d) => ({ baseOptions: { modelAssetPath: MODEL, delegate: d }, runningMode: 'VIDEO', numPoses: 1, minPoseDetectionConfidence: 0.5, minPosePresenceConfidence: 0.5, minTrackingConfidence: 0.5 });
-      try { this.lm = await V.PoseLandmarker.createFromOptions(fs, o('GPU')); } catch { this.lm = await V.PoseLandmarker.createFromOptions(fs, o('CPU')); }
+      // iPhone and iPad: the CPU path first, it is the steadier one in Safari; GPU elsewhere
+      const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      let last = null;
+      for (const d of ios ? ['CPU', 'GPU'] : ['GPU', 'CPU']) {
+        try { this.lm = await within(V.PoseLandmarker.createFromOptions(fs, o(d)), 40000, 'model ' + d); this.delegate = d; break; } catch (e) { last = e; this.log.push(d + ': ' + (e?.message || e)); }
+      }
+      if (!this.lm) { // one more time with a fresh copy of the library files
+        try { const fs2 = await V.FilesetResolver.forVisionTasks(`${CDN}/wasm`); this.lm = await within(V.PoseLandmarker.createFromOptions(fs2, o('CPU')), 40000, 'model CPU'); this.delegate = 'CPU'; } catch (e) { this.log.push('retry: ' + (e?.message || e)); fail('model', last || e); }
+      }
+      // read one picture now, so a broken reader shows here and not mid-game
+      try { this.ts = Math.max(this.ts + 1, Math.round(performance.now())); this.lm.detectForVideo(v, this.ts); }
+      catch (e) {
+        this.log.push('first frame ' + this.delegate + ': ' + (e?.message || e));
+        if (this.delegate === 'GPU') { try { this.lm.close?.(); this.lm = await V.PoseLandmarker.createFromOptions(fs, o('CPU')); this.delegate = 'CPU'; } catch (e2) { this.lm = null; fail('model', e2); } }
+        else { this.lm = null; fail('frame', e); }
+      }
     }
     this.on = true; status?.('on');
   }

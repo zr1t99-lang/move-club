@@ -398,12 +398,14 @@ function togglePause(force) { if (S.phase !== 'play') return; S.paused = force ?
 
 // ------------------------------------------------------------------ the camera mode screens
 async function motionMode() {
-  sfx.init(); S.mode = 'motion'; show('menu', false); show('calib'); $('calMsg').textContent = 'اسمح للكاميرا من النافذة اللي بتطلع'; $('calBar').style.width = '0%'; $('calTips').style.display = 'block';
+  sfx.init(); S.mode = 'motion'; show('menu', false); show('calib'); $('calMsg').textContent = 'اسمح للكاميرا من النافذة اللي بتطلع'; $('calBar').style.width = '0%'; $('calTips').style.display = 'block'; $('calRetry').style.display = 'none'; $('calSwipe').style.display = 'none';
   try {
     await motion.start((st) => { if (st === 'loading') $('calMsg').textContent = 'قاعد أجهّز تتبع الحركة... (أول مرة تاخذ ثواني)'; });
   } catch (e) {
-    const denied = e?.name === 'NotAllowedError' || e?.name === 'SecurityError';
-    $('calMsg').innerHTML = denied ? 'الكاميرا مقفلة هنا. اسمح للكاميرا من إعدادات Safari، أو العب بالسحب.' : 'ما قدرت أشغّل الكاميرا على هالمتصفح. جرّب Safari أو العب بالسحب.'; $('calSwipe').style.display = 'inline-block'; return;
+    const denied = e?.step === 'camera' && (e?.name === 'NotAllowedError' || e?.name === 'SecurityError');
+    const why = { camera: 'ما قدرت أفتح الكاميرا.', play: 'الكاميرا انفتحت بس الصورة ما اشتغلت.', library: 'ما قدرت أحمّل مكتبة تتبع الحركة من النت. تأكد من الإنترنت وجرّب مرة ثانية.', wasm: 'ما قدرت أحمّل ملفات تتبع الحركة. تأكد من الإنترنت وجرّب مرة ثانية.', model: 'ما قدرت أشغّل تتبع الحركة على هالجهاز.', frame: 'تتبع الحركة ما قدر يقرا صورة الكاميرا.' }[e?.step] || 'صار خطأ بتشغيل تتبع الحركة.';
+    $('calMsg').innerHTML = (denied ? 'الكاميرا مقفلة. اسمح للكاميرا من إعدادات Safari، أو العب بالسحب.' : why + ' تقدر تضغط «جرّب مرة ثانية» أو تلعب بالسحب.') + `<br><small dir="ltr" style="opacity:.75;font-weight:600;font-size:12px">${String((e?.step || '') + ': ' + (e?.message || e)).replace(/[<>&]/g, '').slice(0, 160)}${motion.log?.length ? ' | ' + motion.log.join(' | ').replace(/[<>&]/g, '').slice(0, 200) : ''}</small>`;
+    $('calSwipe').style.display = 'inline-block'; $('calRetry').style.display = 'inline-block'; return;
   }
   $('calTips').style.display = 'none'; motion.calibrate(); S.calibrating = true;
   const pv = $('pipVid'); pv.srcObject = $('cam').srcObject; pv.play().catch(() => 0);
@@ -539,6 +541,7 @@ async function boot() {
 $('bMotion').onclick = () => motionMode();
 $('bSwipe').onclick = () => { S.mode = 'swipe'; startIntro(); };
 $('calSwipe').onclick = () => { show('calib', false); S.mode = 'swipe'; S.calibrating = false; motion.stop(); startIntro(); };
+$('calRetry').onclick = () => { $('calRetry').style.display = 'none'; motionMode(); };
 $('calBack').onclick = () => { show('calib', false); S.calibrating = false; motion.stop(); toMenu(); };
 $('bPause').onclick = () => togglePause();
 $('bResume').onclick = () => { S.autoPaused = false; togglePause(false); };
