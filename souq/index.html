@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#2a1608">
+<title>هروب من السوق الشعبي</title>
+<meta name="claude:search" content="A mobile endless runner prototype set in a sunny traditional Gulf souq. A kid in a red-checkered ghutra runs down a three-lane alley of lanterns, carpets and spice stalls, jumping crates and ducking hanging rugs while a stall owner with a bell chases him. Played by swiping, or with body movement through the front camera. Similar to Subway Surfers style runner games.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Aref+Ruqaa:wght@700&family=Cairo:wght@600;800;900&family=Lalezar&display=swap" rel="stylesheet">
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/jsm/"}}</script>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+html,body{margin:0;height:100%;overflow:hidden;background:#2a1608;font-family:Cairo,"Geeza Pro",sans-serif;color:#fff;touch-action:none;overscroll-behavior:none}
+#game{position:fixed;inset:0;width:100vw;height:100vh;height:100dvh;display:block}
+.layer{position:fixed;inset:0;display:none;z-index:5}
+.layer.on{display:flex}
+button{font-family:inherit;cursor:pointer;border:0}
+.btn{display:block;width:100%;padding:14px 18px;border-radius:18px;font-size:20px;font-weight:900;color:#fff;background:linear-gradient(#ff9a2e,#e5620c);box-shadow:0 5px 0 #9c3d05,0 10px 22px rgba(0,0,0,.35);border:2px solid #ffd27a;text-shadow:0 2px 0 rgba(0,0,0,.25)}
+.btn:active{transform:translateY(3px);box-shadow:0 2px 0 #9c3d05}
+.btn.alt{background:linear-gradient(#2e4a7a,#1a2d52);box-shadow:0 5px 0 #0d1830,0 10px 22px rgba(0,0,0,.35);border-color:#e7b54a}
+.btn small{display:block;font-size:13px;font-weight:600;opacity:.9}
+.panel{background:linear-gradient(#1d2b4a,#121c33);border:3px solid #e7b54a;border-radius:22px;box-shadow:0 0 0 3px #6b4512,0 18px 40px rgba(0,0,0,.5);padding:20px}
+
+/* loading */
+#loading{position:fixed;inset:0;z-index:30;display:flex;align-items:center;justify-content:center;flex-direction:column;background:radial-gradient(#5a3314,#1e0e04);transition:opacity .5s}
+#loading.gone{opacity:0;pointer-events:none}
+#loading h1{font-family:Lalezar,Cairo;font-weight:400;font-size:38px;color:#ffd35a;margin:0 0 6px;text-shadow:0 3px 0 #7a3c08}
+#loading p{opacity:.85;text-align:center;padding:0 24px}
+.spin{width:44px;height:44px;border-radius:50%;border:5px solid rgba(255,211,90,.25);border-top-color:#ffd35a;animation:sp 1s linear infinite;margin-top:14px}
+@keyframes sp{to{transform:rotate(360deg)}}
+
+/* menu */
+#menu{flex-direction:column;justify-content:space-between;padding:calc(env(safe-area-inset-top) + 18px) 20px calc(env(safe-area-inset-bottom) + 22px);background:linear-gradient(rgba(20,10,0,.55),rgba(0,0,0,0) 30%,rgba(0,0,0,0) 55%,rgba(20,10,0,.75))}
+.title{text-align:center}
+.title h1{margin:0;font-family:Lalezar,Cairo;font-weight:400;font-size:clamp(38px,11vw,60px);line-height:1.05;color:#ffd35a;text-shadow:0 4px 0 #8a3f06,0 6px 18px rgba(0,0,0,.5);-webkit-text-stroke:1.5px #5a2a04}
+.title .en{font-family:Lalezar;font-size:20px;letter-spacing:2px;color:#fff3d6;text-shadow:0 2px 6px #000}
+.title .tag{display:inline-block;margin-top:8px;background:rgba(0,0,0,.45);border:1px solid #e7b54a;border-radius:30px;padding:4px 14px;font-weight:800;font-size:16px}
+.menuBtns{display:flex;flex-direction:column;gap:12px;max-width:420px;width:100%;margin:0 auto}
+.menuFoot{display:flex;justify-content:space-between;align-items:center;font-size:13px;opacity:.9;max-width:420px;width:100%;margin:6px auto 0}
+.chip{background:rgba(0,0,0,.45);border-radius:20px;padding:4px 12px}
+
+/* hud (left-to-right, like the picture) */
+#hud{direction:ltr;pointer-events:none;flex-direction:column;padding:calc(env(safe-area-inset-top) + 8px) 10px 0}
+.hudRow{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.who{display:flex;align-items:center}
+.ava{width:60px;height:60px;border-radius:50%;background:#2a1608 url(assets/hammoudi_face.webp) center/cover;border:3px solid #e7b54a;box-shadow:0 0 0 2px #6b4512,0 4px 10px rgba(0,0,0,.4);position:relative;z-index:2}
+#hearts{margin-left:-14px;padding:6px 10px 6px 20px;background:linear-gradient(#24365e,#141f38);border:2px solid #e7b54a;border-radius:0 18px 18px 0;display:flex;gap:2px}
+#hearts i{font-style:normal;font-size:22px;line-height:1;color:#ff2d48;text-shadow:0 1px 0 #7a0012,0 0 6px rgba(255,60,80,.6)}
+#hearts i.off{color:#3a3f55;text-shadow:none}
+.scoreBox{text-align:center;padding:2px 16px 4px;background:linear-gradient(#24365e,#141f38);border:2px solid #e7b54a;border-radius:16px;box-shadow:0 0 0 2px #6b4512;min-width:110px}
+.scoreBox .l{font-size:13px;font-weight:800;color:#ffd35a;line-height:1.2;direction:rtl}
+#score{font-family:Lalezar,Cairo;font-size:26px;line-height:1;letter-spacing:.5px}
+.right{display:flex;align-items:center;gap:6px}
+.coinBox{display:flex;align-items:center;gap:6px;padding:3px 12px 3px 3px;background:linear-gradient(#24365e,#141f38);border:2px solid #e7b54a;border-radius:20px}
+.coinIc{width:30px;height:30px;border-radius:50%;background:radial-gradient(circle at 40% 35%,#fff3a6,#f5c227 55%,#c78a0c);border:2px solid #b07a08;display:flex;align-items:center;justify-content:center;font-size:15px}
+#coins{font-family:Lalezar,Cairo;font-size:22px}
+#bPause{pointer-events:auto;width:46px;height:46px;border-radius:14px;background:linear-gradient(#ffa23a,#e5620c);border:2px solid #ffd27a;box-shadow:0 3px 0 #9c3d05;color:#fff;font-size:20px;font-weight:900}
+.progWrap{display:flex;align-items:center;gap:6px;margin:8px auto 0;width:min(78%,360px)}
+.progWrap .ic{font-size:20px;filter:drop-shadow(0 2px 2px rgba(0,0,0,.5))}
+.bar{flex:1;height:12px;border-radius:8px;background:rgba(20,25,45,.85);border:2px solid #e7b54a;overflow:hidden}
+#prog{height:100%;width:0;background:linear-gradient(#ffe07a,#f2a91c)}
+#pw{display:flex;gap:6px;justify-content:center;margin-top:6px;font-weight:800}
+#pw span{background:rgba(0,0,0,.45);border-radius:14px;padding:2px 10px}
+#mirror{position:fixed;left:12px;bottom:calc(env(safe-area-inset-bottom) + 14px);width:78px;height:78px;border-radius:50%;border:4px solid #ffd35a;background:#2a1608 url(assets/abu_face.webp) center/cover;box-shadow:0 0 0 3px #a8202a,0 6px 16px rgba(0,0,0,.5);opacity:0;transition:transform .2s;transform-origin:left bottom;z-index:6;pointer-events:none}
+#mirror::after{content:'أبو سمبوسة وراك!';position:absolute;bottom:-6px;left:50%;transform:translateX(-50%);white-space:nowrap;background:#a8202a;border-radius:10px;padding:0 8px;font-size:11px;font-weight:800;direction:rtl}
+#bubble{position:fixed;left:96px;bottom:calc(env(safe-area-inset-bottom) + 60px);max-width:62vw;background:#fff;color:#2a1608;font-weight:900;font-size:17px;border-radius:18px;padding:8px 14px;box-shadow:0 6px 18px rgba(0,0,0,.35);opacity:0;transform:scale(.6);transition:.18s;z-index:7;pointer-events:none}
+body[data-phase=menu] #bubble,body[data-phase=intro] #bubble,body[data-phase=caught] #bubble{left:50%;bottom:auto;top:30%;transform:translateX(-50%) scale(.6)}
+#bubble.on{opacity:1;transform:scale(1)}
+body[data-phase=menu] #bubble.on,body[data-phase=intro] #bubble.on,body[data-phase=caught] #bubble.on{transform:translateX(-50%) scale(1)}
+#toast{position:fixed;top:30%;left:50%;transform:translate(-50%,-50%) scale(.6);font-family:Lalezar,Cairo;font-size:30px;color:#ffd35a;text-shadow:0 3px 0 #7a3c08,0 0 16px rgba(0,0,0,.6);opacity:0;z-index:8;pointer-events:none;white-space:nowrap}
+#toast.on{animation:tst 1.4s ease-out}
+@keyframes tst{0%{opacity:0;transform:translate(-50%,-50%) scale(.6)}15%{opacity:1;transform:translate(-50%,-50%) scale(1.08)}75%{opacity:1;transform:translate(-50%,-60%) scale(1)}100%{opacity:0;transform:translate(-50%,-80%) scale(1)}}
+#count{align-items:center;justify-content:center;pointer-events:none;font-family:Lalezar,Cairo;font-size:110px;color:#ffd35a;text-shadow:0 6px 0 #7a3c08,0 0 30px rgba(0,0,0,.5);z-index:9}
+#count.pop{animation:pop .6s ease-out}
+@keyframes pop{0%{transform:scale(1.8);opacity:0}30%{transform:scale(1);opacity:1}}
+
+/* camera mode */
+#calib{flex-direction:column;align-items:center;justify-content:center;gap:12px;background:rgba(18,9,2,.92);padding:calc(env(safe-area-inset-top) + 14px) 16px calc(env(safe-area-inset-bottom) + 14px);z-index:12}
+.camBox{position:relative;width:min(78vw,360px);aspect-ratio:3/4;border-radius:22px;overflow:hidden;border:4px solid #e7b54a;background:#000}
+#cam{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
+#calSk{position:absolute;inset:0;width:100%;height:100%}
+.guide{position:absolute;left:50%;top:8%;width:46%;height:84%;transform:translateX(-50%);border:3px dashed rgba(255,211,90,.55);border-radius:45% 45% 12% 12%}
+#calMsg{font-weight:900;font-size:19px;text-align:center;min-height:52px;max-width:420px}
+.calBarW{width:min(78vw,360px);height:12px;border-radius:8px;background:#3a2410;overflow:hidden;border:2px solid #e7b54a}
+#calBar{height:100%;width:0;background:linear-gradient(#9cf06a,#3cb043);transition:width .1s}
+#calTips{font-size:14px;line-height:1.7;opacity:.92;max-width:420px}
+#calTips li{margin-bottom:2px}
+.row{display:flex;gap:10px;width:min(78vw,360px)}
+.row .btn{font-size:16px;padding:10px}
+#calSwipe{display:none}
+#pip{position:fixed;right:10px;bottom:calc(env(safe-area-inset-bottom) + 12px);width:108px;height:144px;border-radius:14px;overflow:hidden;border:3px solid #e7b54a;z-index:6;display:none;background:#000;pointer-events:none}
+#pip.on{display:block}
+#pipVid{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1);opacity:.85}
+#pipSk{position:absolute;inset:0;width:100%;height:100%}
+
+/* pause / over */
+#pause,#over{align-items:center;justify-content:center;background:rgba(10,5,0,.55);z-index:14;padding:20px}
+#pause .panel,#over .panel{width:min(100%,380px);text-align:center}
+.panel h2{margin:0 0 6px;font-family:Lalezar,Cairo;font-weight:400;font-size:34px;color:#ffd35a}
+.overFace{width:110px;height:110px;margin:-70px auto 6px;border-radius:50%;background:#2a1608 url(assets/abu_face.webp) center/cover;border:4px solid #e7b54a;box-shadow:0 0 0 3px #a8202a}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0}
+.stats div{background:rgba(0,0,0,.3);border-radius:12px;padding:6px 2px}
+.stats b{display:block;font-family:Lalezar,Cairo;font-size:24px;font-weight:400}
+.stats span{font-size:12px;opacity:.85}
+#oBest{color:#ffd35a;font-weight:800;margin-bottom:12px}
+.panel .btn{margin-top:10px}
+.sens{margin-top:12px;font-size:13px;text-align:right}
+.sens input{width:100%}
+#bSound{position:fixed;left:12px;top:calc(env(safe-area-inset-top) + 12px);z-index:6;width:42px;height:42px;border-radius:50%;background:rgba(0,0,0,.45);color:#fff;font-size:20px;display:none}
+body[data-phase=menu] #bSound{display:block}
+#dbg{position:fixed;left:0;right:0;bottom:0;z-index:40;background:rgba(0,0,0,.6);font:11px monospace;direction:ltr;padding:3px;display:none}
+@media (min-aspect-ratio:4/5){#menu{background:linear-gradient(rgba(20,10,0,.55),rgba(0,0,0,.1) 40%,rgba(20,10,0,.75))}}
+</style>
+</head>
+<body data-phase="loading">
+<canvas id="game"></canvas>
+
+<div id="loading"><h1>هروب من السوق الشعبي</h1><p>قاعد أجهّز السوق...</p><div class="spin"></div></div>
+
+<div id="menu" class="layer">
+  <div class="title">
+    <h1>هروب من<br>السوق الشعبي</h1>
+    <div class="en">SOUQ ESCAPE</div>
+    <div class="tag">أخذت السمبوسة؟ الحين اركض!</div>
+  </div>
+  <div>
+    <div class="menuBtns">
+      <button class="btn" id="bMotion">العب بحركتك 🧍<small>الكاميرا الأمامية: تحرك يمين ويسار، اقفز وانخفض</small></button>
+      <button class="btn alt" id="bSwipe">العب بالسحب 👆<small>اسحب يمين ويسار وفوق وتحت</small></button>
+    </div>
+    <div class="menuFoot"><span class="chip">أفضل نتيجة: <b id="best">0</b></span><span class="chip">نموذج أولي V0.1</span></div>
+  </div>
+</div>
+<button id="bSound">🔊</button>
+
+<div id="hud" class="layer">
+  <div class="hudRow">
+    <div class="who"><div class="ava"></div><div id="hearts"></div></div>
+    <div class="scoreBox"><div class="l">النقاط</div><div id="score">0</div></div>
+    <div class="right"><div class="coinBox"><div class="coinIc">🌴</div><span id="coins">0</span></div><button id="bPause">❚❚</button></div>
+  </div>
+  <div class="progWrap"><span class="ic">🕌</span><div class="bar"><div id="prog"></div></div><span class="ic">🏁</span></div>
+  <div id="pw"></div>
+</div>
+<div id="mirror"></div>
+<div id="bubble"></div>
+<div id="toast"></div>
+<div id="count" class="layer"></div>
+
+<div id="calib" class="layer">
+  <div class="camBox"><video id="cam" playsinline muted></video><div class="guide"></div><canvas id="calSk"></canvas></div>
+  <div id="calMsg"></div>
+  <div class="calBarW"><div id="calBar"></div></div>
+  <ul id="calTips">
+    <li>حط الجوال على شي ثابت بمستوى صدرك تقريباً.</li>
+    <li>ارجع خطوتين لين يبين جسمك من راسك لركبك، واترك مكان فاضي حولك.</li>
+    <li>خطوة يمين أو يسار = تغيّر المسار، نطّة = قفزة، انزل = تتزحلق.</li>
+  </ul>
+  <div class="row"><button class="btn alt" id="calBack">رجوع</button><button class="btn" id="calSwipe">العب بالسحب</button></div>
+</div>
+<div id="pip"><video id="pipVid" playsinline muted></video><canvas id="pipSk"></canvas></div>
+
+<div id="pause" class="layer"><div class="panel">
+  <h2 id="pauseMsg">وقفة</h2>
+  <button class="btn" id="bResume">كمّل</button>
+  <button class="btn alt" id="bQuit">القائمة</button>
+  <div class="sens">حساسية الحركة<input id="sens" type="range" min="0.7" max="1.5" step="0.05" value="1"></div>
+</div></div>
+
+<div id="over" class="layer"><div class="panel">
+  <div class="overFace"></div>
+  <h2>مسكك أبو سمبوسة!</h2>
+  <div class="stats"><div><b id="oScore">0</b><span>النقاط</span></div><div><b id="oCoins">0</b><span>العملات</span></div><div><b id="oDist">0</b><span>متر</span></div></div>
+  <div id="oBest"></div>
+  <button class="btn" id="bAgain">العب مرة ثانية</button>
+  <button class="btn alt" id="bMenu">القائمة</button>
+</div></div>
+<div id="dbg"></div>
+<script type="module" src="game.js"></script>
+</body>
+</html>
