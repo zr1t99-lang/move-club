@@ -398,13 +398,14 @@ function togglePause(force) { if (S.phase !== 'play') return; S.paused = force ?
 
 // ------------------------------------------------------------------ the camera mode screens
 async function motionMode() {
-  sfx.init(); S.mode = 'motion'; show('menu', false); show('calib'); $('calMsg').textContent = 'اسمح للكاميرا من النافذة اللي بتطلع'; $('calBar').style.width = '0%'; $('calTips').style.display = 'block'; $('calRetry').style.display = 'none'; $('calSwipe').style.display = 'none';
+  sfx.init(); S.mode = 'motion'; show('menu', false); show('calib'); $('calMsg').textContent = 'اسمح للكاميرا من النافذة اللي بتطلع'; $('calBar').style.width = '0%'; $('calTips').style.display = 'block'; $('calRetry').style.display = 'none'; $('calSwipe').style.display = 'none'; $('calErr').style.display = 'none';
   try {
     await motion.start((st) => { if (st === 'loading') $('calMsg').textContent = 'قاعد أجهّز تتبع الحركة... (أول مرة تاخذ ثواني)'; });
   } catch (e) {
     const denied = e?.step === 'camera' && (e?.name === 'NotAllowedError' || e?.name === 'SecurityError');
     const why = { camera: 'ما قدرت أفتح الكاميرا.', play: 'الكاميرا انفتحت بس الصورة ما اشتغلت.', library: 'ما قدرت أحمّل مكتبة تتبع الحركة من النت. تأكد من الإنترنت وجرّب مرة ثانية.', wasm: 'ما قدرت أحمّل ملفات تتبع الحركة. تأكد من الإنترنت وجرّب مرة ثانية.', model: 'ما قدرت أشغّل تتبع الحركة على هالجهاز.', frame: 'تتبع الحركة ما قدر يقرا صورة الكاميرا.' }[e?.step] || 'صار خطأ بتشغيل تتبع الحركة.';
-    $('calMsg').innerHTML = (denied ? 'الكاميرا مقفلة. اسمح للكاميرا من إعدادات Safari، أو العب بالسحب.' : why + ' تقدر تضغط «جرّب مرة ثانية» أو تلعب بالسحب.') + `<br><small dir="ltr" style="opacity:.75;font-weight:600;font-size:12px">${String((e?.step || '') + ': ' + (e?.message || e)).replace(/[<>&]/g, '').slice(0, 160)}${motion.log?.length ? ' | ' + motion.log.join(' | ').replace(/[<>&]/g, '').slice(0, 200) : ''}</small>`;
+    $('calMsg').textContent = denied ? 'الكاميرا مقفلة. اسمح للكاميرا من إعدادات Safari، أو العب بالسحب.' : why + ' تقدر تضغط «جرّب مرة ثانية» أو تلعب بالسحب.';
+    const ce = $('calErr'); ce.textContent = String((e?.step || '') + ': ' + (e?.message || e)).slice(0, 220) + (motion.log?.length ? ' | ' + motion.log.join(' | ').slice(0, 300) : ''); ce.style.display = 'block'; $('calTips').style.display = 'none';
     $('calSwipe').style.display = 'inline-block'; $('calRetry').style.display = 'inline-block'; return;
   }
   $('calTips').style.display = 'none'; motion.calibrate(); S.calibrating = true;
@@ -519,7 +520,7 @@ function loop() {
   requestAnimationFrame(loop); const dt = Math.min(clock.getDelta(), 0.05);
   if (S.phase !== 'loading') update(dt);
   renderer.render(scene, camera);
-  fpsN++; fpsT += dt; if (fpsT > 1) { fps = fpsN / fpsT; fpsN = 0; fpsT = 0; if (DEBUG) $('dbg').textContent = `fps ${fps.toFixed(0)} | pose ${motion.ms.toFixed(0)}ms | d ${motion.d.toFixed(2)} rise ${motion.rise.toFixed(2)} lane ${motion.lane} crouch ${motion.crouch} | calls ${renderer.info.render.calls}`; }
+  fpsN++; fpsT += dt; if (fpsT > 1) { fps = fpsN / fpsT; fpsN = 0; fpsT = 0; if (DEBUG) $('souqDbg').textContent = `fps ${fps.toFixed(0)} | pose ${motion.ms.toFixed(0)}ms | d ${motion.d.toFixed(2)} rise ${motion.rise.toFixed(2)} lane ${motion.lane} crouch ${motion.crouch} | calls ${renderer.info.render.calls}`; }
 }
 
 // ------------------------------------------------------------------ boot
@@ -550,6 +551,6 @@ $('bAgain').onclick = () => { show('over', false); if (S.mode === 'motion' && mo
 $('bMenu').onclick = () => toMenu();
 $('bSound').onclick = () => { sfx.setMuted(!sfx.muted); S.voice = !sfx.muted; $('bSound').textContent = sfx.muted ? '🔇' : '🔊'; };
 $('sens').oninput = (e) => { motion.sens = +e.target.value; };
-if (DEBUG) $('dbg').style.display = 'block';
+if (DEBUG) $('souqDbg').style.display = 'block';
 window.__souq = { S, act, startIntro, motion, toMenu, live };
 boot().catch((e) => { $('loading').innerHTML = `<p>صار خطأ بالتحميل 😕<br><small>${String(e).slice(0, 160)}</small></p>`; console.error(e); });
