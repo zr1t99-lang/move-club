@@ -9,7 +9,7 @@ export class Motion {
     this.video = video; this.lm = null; this.on = false; this.events = []; this.pts = null;
     this.lane = 0; this.crouch = false; this.seen = false; this.lost = 9; this.base = null; this.cal = null;
     this.ts = 0; this.lastT = -1; this.lastRun = 0; this.cool = 0; this.prevRise = 0; this.d = 0; this.rise = 0; this.ms = 0;
-    this.sens = 1;
+    this.sens = 1; this.hand = { x: 0.5, y: 0.5, on: false, lost: 0 };
   }
   async start(status) {
     const fail = (step, e) => { const x = e instanceof Error ? e : new Error(String(e?.message || e)); x.step = step; if (e?.name) try { x.name = e.name; } catch { /* read-only */ } throw x; };
@@ -46,7 +46,7 @@ export class Motion {
     }
     this.on = true; status?.('on');
   }
-  stop() { this.on = false; for (const t of this.video.srcObject?.getTracks() || []) t.stop(); this.video.srcObject = null; }
+  stop() { this.on = false; this.hand.on = false; for (const t of this.video.srcObject?.getTracks() || []) t.stop(); this.video.srcObject = null; }
   calibrate() { this.cal = { t: 0, n: 0, cx: 0, sy: 0, T: 0, prog: 0, msg: '' }; this.base = null; this.lane = 0; this.crouch = false; }
   take() { const e = this.events; this.events = []; return e; }
 
@@ -58,8 +58,9 @@ export class Motion {
   }
 
   read(L, dt, asp) {
-    if (!L || (L[11].visibility ?? 1) < 0.5 || (L[12].visibility ?? 1) < 0.5) { this.lost += dt; if (this.lost > 0.5) { this.seen = false; this.pts = null; } if (this.cal) { this.cal.n = 0; this.cal.t = 0; this.cal.msg = 'none'; } return; }
+    if (!L || (L[11].visibility ?? 1) < 0.5 || (L[12].visibility ?? 1) < 0.5) { this.lost += dt; if (this.lost > 0.5) { this.seen = false; this.pts = null; this.hand.on = false; } if (this.cal) { this.cal.n = 0; this.cal.t = 0; this.cal.msg = 'none'; } return; }
     this.lost = 0; this.seen = true; this.pts = L.map((p) => ({ x: 1 - p.x, y: p.y, v: p.visibility ?? 1 }));
+    this.readHand(this.pts, asp, dt);
     const P = this.pts, X = (i) => P[i].x * asp, hipsOk = Math.min(P[23].v, P[24].v) > 0.4;
     const sx = (X(11) + X(12)) / 2, sy = (P[11].y + P[12].y) / 2, sw = Math.hypot(X(11) - X(12), P[11].y - P[12].y);
     const hx = (X(23) + X(24)) / 2, hy = (P[23].y + P[24].y) / 2, T = hipsOk ? Math.max(0.05, hy - sy) : sw * 1.25;
@@ -90,6 +91,21 @@ export class Motion {
     // slow drift back to centre while standing still, so the middle lane stays where the player stands
     if (lane === 0 && Math.abs(d) < 0.18) B.cx += (s.cx - B.cx) * dt * 0.35;
     if (!cr && Math.abs(rise) < 0.08) { B.sy += (s.sy - B.sy) * dt * 0.25; B.T += (s.T - B.T) * dt * 0.2; }
+  }
+
+  // the raised hand as a pointer for the menus: 0..1 across the screen, measured against the shoulders so it works at any distance
+  readHand(P, asp, dt) {
+    const sx = (P[11].x + P[12].x) / 2 * asp, sy = (P[11].y + P[12].y) / 2, sw = Math.max(0.04, Math.hypot((P[11].x - P[12].x) * asp, P[11].y - P[12].y));
+    let best = null;
+    for (const [w, f] of [[15, 19], [16, 20]]) {
+      if (P[w].v < 0.5) continue; const tip = P[f].v > 0.4, y = tip ? (P[w].y + P[f].y) / 2 : P[w].y, x = (tip ? (P[w].x + P[f].x) / 2 : P[w].x) * asp;
+      if (y > sy + sw * 1.15) continue; // hanging by the side: not pointing
+      if (!best || y < best.y) best = { x, y };
+    }
+    const h = this.hand; if (!best) { h.lost += dt; if (h.lost > 0.35) h.on = false; return; }
+    const nx = clamp(0.5 + (best.x - sx) / (sw * 3.0), 0, 1), ny = clamp((best.y - (sy - sw * 1.25)) / (sw * 2.2), 0, 1);
+    if (!h.on) { h.x = nx; h.y = ny; } else { const k = 1 - Math.exp(-dt * 16); h.x += (nx - h.x) * k; h.y += (ny - h.y) * k; }
+    h.on = true; h.lost = 0;
   }
 
   // skeleton on a small canvas over the camera picture (already mirrored)
