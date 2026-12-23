@@ -35,8 +35,13 @@ export class Engine {
   // phone: a small hot device; pc: in between. When frames get slow the effects go first, then the resolution.
   setMode(m) {
     const d = window.devicePixelRatio || 1; this.mode = m;
-    this.maxPR = m === 'tv' ? Math.min(2, Math.max(d, 1.25)) : m === 'phone' ? Math.min(d, 1.25) : Math.min(d, 1.5);
-    this.minQ = m === 'tv' ? Math.min(1, 1 / this.maxPR) : m === 'phone' ? 0.5 : 0.6; /* tv never goes below the screen's own pixels */ this.q = 1; this.fx = 2; this.bloom.enabled = true; this.avg = 16; this.hold = 1.5; this.resize();
+    // phones and iPads have 2-3 pixels per point: draw at up to 2 of them (1.25 looked smudgy), never below 1.3
+    this.maxPR = m === 'tv' ? Math.min(2, Math.max(d, 1.25)) : m === 'phone' ? Math.min(d, 2) : Math.min(d, 1.5);
+    this.minQ = m === 'tv' ? Math.min(1, 1 / this.maxPR) : m === 'phone' ? Math.min(1, 1.3 / this.maxPR) : 0.6;
+    // a phone pays for the sharper picture with cheaper edges and shadows (hardly visible on a small screen)
+    const s = m === 'phone' ? 2 : 4; for (const t of [this.comp.renderTarget1, this.comp.renderTarget2]) if (t.samples !== s) { t.samples = s; t.dispose(); }
+    const sh = m === 'phone' ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap; if (this.r.shadowMap.type !== sh) { this.r.shadowMap.type = sh; this.r.shadowMap.needsUpdate = true; }
+    this.q = 1; this.fx = 2; this.bloom.enabled = true; this.avg = 16; this.hold = 1.5; this.resize();
   }
   resize() {
     this.W = innerWidth || 1280; this.H = innerHeight || 720; const pr = this.maxPR * this.q; this.r.setPixelRatio(pr); this.r.setSize(this.W, this.H, false); this.comp.setPixelRatio(pr); this.comp.setSize(this.W, this.H); this.bloom.resolution.set(this.W / 2, this.H / 2);
