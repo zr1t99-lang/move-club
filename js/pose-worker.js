@@ -4,13 +4,13 @@
 /* global importScripts */
 var exports = {}, module = { exports }; // the .cjs bundle fills these
 (() => {
-  const CDN = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+  const CDN = new URL('../vendor/mediapipe', location.href).href; // shipped with the game
   let V = null, lm = null, fs = null, model = 'full', n = 1, cost = { c: 0, ms: 0 }, busy = false, gpu = true;
-  // jsDelivr serves the .cjs file as application/node, which importScripts refuses: load it through a blob
+  // some servers send .cjs as application/node, which importScripts refuses: load it through a blob
   const lib = async () => { if (V) return V; const t = await (await fetch(`${CDN}/vision_bundle.cjs`)).text(), u = URL.createObjectURL(new Blob([t], { type: 'text/javascript' })); importScripts(u); URL.revokeObjectURL(u); V = module.exports.PoseLandmarker ? module.exports : exports; return V; };
   const make = async (m) => {
     await lib(); fs = fs || await V.FilesetResolver.forVisionTasks(`${CDN}/wasm`);
-    const o = (d) => ({ baseOptions: { modelAssetPath: `https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_${m}/float16/1/pose_landmarker_${m}.task`, delegate: d }, runningMode: 'VIDEO', numPoses: n, minPoseDetectionConfidence: 0.6, minPosePresenceConfidence: 0.6, minTrackingConfidence: 0.6 });
+    const o = (d) => ({ baseOptions: { modelAssetPath: `${CDN}/pose_landmarker_${m}.task`, delegate: d }, runningMode: 'VIDEO', numPoses: n, minPoseDetectionConfidence: 0.6, minPosePresenceConfidence: 0.6, minTrackingConfidence: 0.6 });
     if (gpu) try { return await V.PoseLandmarker.createFromOptions(fs, o('GPU')); } catch { gpu = false; }
     return V.PoseLandmarker.createFromOptions(fs, o('CPU'));
   };

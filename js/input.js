@@ -63,8 +63,8 @@ export class Input {
   }
   // the body read on the game thread (the old way): browsers without workers, or a computer where the worker turned out slow
   async local() {
-      const V = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs'), fs = await V.FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm');
-      this.mk = async (m) => { const o = (d) => ({ baseOptions: { modelAssetPath: `https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_${m}/float16/1/pose_landmarker_${m}.task`, delegate: d }, runningMode: 'VIDEO', numPoses: this.n, minPoseDetectionConfidence: 0.6, minPosePresenceConfidence: 0.6, minTrackingConfidence: 0.6 }); try { return await V.PoseLandmarker.createFromOptions(fs, o('GPU')); } catch { return V.PoseLandmarker.createFromOptions(fs, o('CPU')); } };
+      const MP = new URL('../vendor/mediapipe/', import.meta.url).href, V = await import(MP + 'vision_bundle.mjs'), fs = await V.FilesetResolver.forVisionTasks(MP + 'wasm'); /* everything ships inside the game: nothing is downloaded from other sites */
+      this.mk = async (m) => { const o = (d) => ({ baseOptions: { modelAssetPath: `${MP}pose_landmarker_${m}.task`, delegate: d }, runningMode: 'VIDEO', numPoses: this.n, minPoseDetectionConfidence: 0.6, minPosePresenceConfidence: 0.6, minTrackingConfidence: 0.6 }); try { return await V.PoseLandmarker.createFromOptions(fs, o('GPU')); } catch { return V.PoseLandmarker.createFromOptions(fs, o('CPU')); } };
       this.model = matchMedia('(pointer:coarse)').matches ? 'lite' : 'full'; this.np = this.n; this.lm = await this.mk(this.model); this.poses(); this.cost = { n: 0, ms: 0 }; this.vt = this.ct = -1;
   }
   // every 4 s: if the worker reads far fewer pictures than the camera gives (its GPU is busy with the game), go back to the game thread

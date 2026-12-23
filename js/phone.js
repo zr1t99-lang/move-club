@@ -2,7 +2,7 @@
 import { Phone, pack } from './link.js';
 
 const $ = (s) => document.querySelector(s), B = document.body, v = $('#v'), cv = $('#sk'), x = cv.getContext('2d');
-const MP = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+const MP = new URL('../vendor/mediapipe', import.meta.url).href; // shipped with the game
 const BONES = [[11, 12], [11, 13], [13, 15], [12, 14], [14, 16], [11, 23], [12, 24], [23, 24], [23, 25], [25, 27], [24, 26], [26, 28]];
 const say = (b, s = '', cls = '') => { $('#st').textContent = b; $('#sub').textContent = s; $('#top').className = cls; };
 let code = (new URLSearchParams(location.search).get('r') || '').replace(/\D/g, ''), link = null, lm = null, n = 1, seq = 0, seen = false, state = 'call', wl = null;
@@ -20,7 +20,7 @@ $('#go').addEventListener('click', async () => {
 async function camera() {
   const ms = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30 } }, audio: false });
   v.srcObject = ms; await v.play(); const V = await import(MP + '/vision_bundle.mjs'), fs = await V.FilesetResolver.forVisionTasks(MP + '/wasm');
-  const o = (d) => ({ baseOptions: { modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task', delegate: d }, runningMode: 'VIDEO', numPoses: n, minPoseDetectionConfidence: 0.6, minPosePresenceConfidence: 0.6, minTrackingConfidence: 0.6 });
+  const o = (d) => ({ baseOptions: { modelAssetPath: MP + '/pose_landmarker_lite.task', delegate: d }, runningMode: 'VIDEO', numPoses: n, minPoseDetectionConfidence: 0.6, minPosePresenceConfidence: 0.6, minTrackingConfidence: 0.6 });
   try { lm = await V.PoseLandmarker.createFromOptions(fs, o('GPU')); } catch { lm = await V.PoseLandmarker.createFromOptions(fs, o('CPU')); } loop();
 }
 
@@ -59,4 +59,4 @@ $('#keys').addEventListener('pointerdown', (e) => { const b = e.target.closest('
 // the screen must stay on while the phone stands there
 function awake() { if (!navigator.wakeLock || wl || document.hidden) return; wl = 1; navigator.wakeLock.request('screen').then((w) => { wl = w; w.addEventListener('release', () => { wl = null; }); }).catch(() => { wl = null; }); }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && B.classList.contains('run')) awake(); });
-window.PH = { get link() { return link; }, get seq() { return seq; }, get n() { return n; } };
+if (/[?&]dev\b/.test(location.search)) window.PH = { get link() { return link; }, get seq() { return seq; }, get n() { return n; } };
