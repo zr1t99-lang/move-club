@@ -5,7 +5,8 @@ const PRE = 'doon-moveclub-';
 // PeerJS 1.5.4 ships with the game (vendor/peerjs.min.js) and sets window.peerjs when loaded
 let lib = null; const peerjs = () => lib || (lib = new Promise((ok, no) => { if (window.peerjs) return ok(window.peerjs); const s = document.createElement('script'); s.src = new URL('../vendor/peerjs.min.js', import.meta.url).href; s.onload = () => ok(window.peerjs); s.onerror = () => { lib = null; s.remove(); no(new Error('peerjs')); }; document.head.append(s); }));
 // the secret after # never goes to any server: only a phone that scanned this TV's QR (or typed the code while the code screen is open) gets in
-export const camUrl = (code, t) => new URL('cam.html?r=' + code + (t ? '#t=' + t : ''), location.href).href;
+export const SITE = /^https?:$/.test(location.protocol) ? new URL('./', location.href).href : 'https://zr1t99-lang.github.io/move-club/';
+export const camUrl = (code, t) => new URL('cam.html?r=' + code + (t ? '#t=' + t : ''), SITE).href;
 const OPT = { reliable: false, serialization: 'json' }; // unordered: a late picture is dropped, it never holds up the next one
 
 // TV side: one code per page; a phone that drops out can come back with the same code

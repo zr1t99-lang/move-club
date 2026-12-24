@@ -8,7 +8,7 @@ import { loadCrowd, sky, mesh, M, Sparks, Cam, disposeScene, tex, text } from '.
 import { Actor, Pose } from './anim.js';
 import { unlock, setOn, vol, sfx, music, crowdLevel } from './audio.js';
 import { Stance } from './stance.js';
-import { Tv, camUrl, unpack, valid, rate } from './link.js';
+import { Tv, camUrl, SITE, unpack, valid, rate } from './link.js';
 import { Stage } from './stage.js';
 import { rival } from './games/base.js';
 import { Boxing } from './games/boxing.js';
@@ -212,7 +212,7 @@ async function qrSvg(t) { const q = (await qrLib())(0, 'M'); q.addData(t); q.mak
 async function linkPanel() {
   $('.sheet.link')?.remove(); const r = $('.ui.on'); if (!r) return; const e = h('sheet link', '<h2>خلّ تليفونك كاميرا</h2><p class="lk-s">لحظة…</p><div class="acts"><button class="btn main" data-f data-a="tvx">رجوع</button></div>'); r.append(e); focus($('.btn', e));
   let code, qr = ''; try { code = await tv.start(); } catch { $('.lk-s', e).textContent = 'ما قدرت أوصل للنت. تأكد إن التلفزيون متصل بالنت وجرب مرة ثانية.'; return; } try { tv.open = true; qr = await qrSvg(camUrl(code, tv.tok)); } catch { /* the number still works */ } if (!e.isConnected) return;
-  const on = tv.linked, where = location.host + location.pathname.replace(/[^/]*$/, '') + 'cam.html';
+  const on = tv.linked, where = SITE.replace(/^https?:\/\//, '') + 'cam.html';
   e.innerHTML = `<h2>خلّ تليفونك كاميرا</h2><div class="lk">${qr ? `<div class="qr">${qr}</div>` : ''}<ol><li>افتح كاميرا التليفون ووجّهها على المربع</li><li>اضغط الرابط اللي يطلع، واسمح بالكاميرا</li><li>وقّف التليفون بالعرض قدامك، على بعد مترين تقريبًا</li></ol></div><p class="lk-c">ما قرأ المربع؟ افتح <bdo dir="ltr">${esc(where)}</bdo> واكتب الرقم <bdo dir="ltr" class="num">${code.slice(0, 3)} ${code.slice(3)}</bdo></p><p class="lk-s">${on ? 'التليفون متصل' : 'ينتظر التليفون…'}</p><p class="lk-n">التليفون والتلفزيون لازم يكونون على نفس الواي فاي. الصورة تبقى في التليفون، ما ينرسل إلا مكان الجسم.</p><div class="acts"><button class="btn main" data-f data-a="tvx">${on ? 'تم' : 'رجوع'}</button>${on ? '<button class="btn" data-f data-a="tvoff">افصل التليفون</button>' : ''}</div>`; focus($('.btn', e));
 }
 

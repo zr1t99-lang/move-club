@@ -1,0 +1,136 @@
+# Builds the Move Club iPhone/iPad app on GitHub's free Mac machines (no Mac needed at home).
+# Every run: makes the app and opens it in an iPhone simulator, saving a screenshot (artifact "ios-check").
+# Run by hand with "upload" ticked: signs it and sends it to App Store Connect / TestFlight.
+# That needs four repository secrets, added by the owner (never in files):
+#   ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8 (the whole .p8 text), APPLE_TEAM_ID
+name: iOS app
+
+on:
+  workflow_dispatch:
+    inputs:
+      upload:
+        description: Sign and upload to App Store Connect (TestFlight)
+        type: boolean
+        default: false
+  push:
+    branches: [main]
+    paths: ['app/**', '.github/workflows/ios.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios
+  cancel-in-progress: true
+
+jobs:
+  ios:
+    runs-on: macos-15
+    timeout-minutes: 60
+    env:
+      APP_ID: com.doongames.moveclub
+      VERSION: '1.0'
+      BUILD: ${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Pick the newest Xcode
+        run: |
+          X=$(ls -d /Applications/Xcode_*.app | grep -v -i beta | sort -V | tail -1)
+          sudo xcode-select -s "$X"
+          xcodebuild -version
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Collect the game files (Move Club only)
+        run: |
+          mkdir -p app/www
+          cp -R index.html cam.html privacy.html support.html manifest.webmanifest css js assets vendor app/www/
+          du -sh app/www
+
+      - name: Make the iOS project
+        working-directory: app
+        run: |
+          npm install --no-audit --no-fund
+          npx cap add ios
+          npx cap sync ios
+
+      - name: App settings (camera text, landscape, icon, splash)
+        working-directory: app/ios/App/App
+        run: |
+          P=Info.plist; B=/usr/libexec/PlistBuddy
+          set_ () { $B -c "Delete :$1" $P 2>/dev/null || true; $B -c "Add :$1 $2 $3" $P; }
+          set_ CFBundleDisplayName string "Move Club"
+          set_ NSCameraUsageDescription string "Move Club uses the camera to see your body movement and move your character. The picture stays on your device and is never saved or sent. اللعبة تستخدم الكاميرا عشان تشوف حركتك وتحرك شخصيتك، والصورة تبقى في جهازك وما تنحفظ."
+          set_ ITSAppUsesNonExemptEncryption bool false
+          set_ UIRequiresFullScreen bool true
+          set_ UIStatusBarHidden bool true
+          set_ UIViewControllerBasedStatusBarAppearance bool false
+          for K in UISupportedInterfaceOrientations 'UISupportedInterfaceOrientations~ipad'; do
+            $B -c "Delete :$K" $P 2>/dev/null || true
+            $B -c "Add :$K array" $P
+            $B -c "Add :$K:0 string UIInterfaceOrientationLandscapeRight" $P
+            $B -c "Add :$K:1 string UIInterfaceOrientationLandscapeLeft" $P
+          done
+          plutil -lint $P
+          ls Assets.xcassets/AppIcon.appiconset Assets.xcassets/Splash.imageset
+          for f in Assets.xcassets/AppIcon.appiconset/*.png; do cp ../../../icon-1024.png "$f"; done
+          for f in Assets.xcassets/Splash.imageset/*.png; do cp ../../../splash.png "$f"; done
+
+      - name: Find the project
+        working-directory: app/ios/App
+        run: |
+          if [ -d App.xcworkspace ]; then echo "PROJ=-workspace App.xcworkspace" >> $GITHUB_ENV; else echo "PROJ=-project App.xcodeproj" >> $GITHUB_ENV; fi
+
+      - name: Build and open in an iPhone simulator
+        working-directory: app/ios/App
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c "import json,sys;d=json.load(sys.stdin)['devices'];print(next(x['udid'] for k,v in sorted(d.items(),reverse=True) if 'iOS' in k for x in v if x['name'].startswith('iPhone') and 'Pro Max' in x['name']))")
+          echo "simulator $UDID"
+          xcodebuild $PROJ -scheme App -configuration Release -destination "id=$UDID" -derivedDataPath build CODE_SIGNING_ALLOWED=NO MARKETING_VERSION=$VERSION CURRENT_PROJECT_VERSION=$BUILD build | tail -n 25
+          xcrun simctl boot "$UDID"; xcrun simctl bootstatus "$UDID"
+          xcrun simctl install "$UDID" build/Build/Products/Release-iphonesimulator/App.app
+          xcrun simctl launch "$UDID" $APP_ID
+          sleep 40
+          mkdir -p $RUNNER_TEMP/check
+          xcrun simctl io "$UDID" screenshot $RUNNER_TEMP/check/simulator.png
+          xcrun simctl spawn "$UDID" log show --last 2m --predicate 'process == "App"' --style compact > $RUNNER_TEMP/check/app-log.txt 2>&1 || true
+          tail -n 40 $RUNNER_TEMP/check/app-log.txt
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-check
+          path: ${{ runner.temp }}/check
+          if-no-files-found: ignore
+
+      - name: Sign and upload to App Store Connect
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.upload }}
+        working-directory: app/ios/App
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          TEAM: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          for v in ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8 TEAM; do [ -n "${!v}" ] || { echo "Missing secret: $v"; exit 1; }; done
+          KEY=$RUNNER_TEMP/AuthKey.p8; printf '%s\n' "$ASC_KEY_P8" > $KEY
+          AUTH="-allowProvisioningUpdates -authenticationKeyPath $KEY -authenticationKeyID $ASC_KEY_ID -authenticationKeyIssuerID $ASC_ISSUER_ID"
+          xcodebuild $PROJ -scheme App -configuration Release -destination 'generic/platform=iOS' -archivePath $RUNNER_TEMP/App.xcarchive \
+            DEVELOPMENT_TEAM=$TEAM CODE_SIGN_STYLE=Automatic PRODUCT_BUNDLE_IDENTIFIER=$APP_ID MARKETING_VERSION=$VERSION CURRENT_PROJECT_VERSION=$BUILD \
+            $AUTH archive | tail -n 30
+          cat > $RUNNER_TEMP/export.plist <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>$TEAM</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict></plist>
+          EOF
+          xcodebuild -exportArchive -archivePath $RUNNER_TEMP/App.xcarchive -exportOptionsPlist $RUNNER_TEMP/export.plist -exportPath $RUNNER_TEMP/out $AUTH | tail -n 30
+          rm -f $KEY

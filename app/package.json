@@ -1,0 +1,11 @@
+{
+  "name": "move-club-ios",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Move Club iPhone/iPad app shell. Built on GitHub's Mac machines, see .github/workflows/ios.yml",
+  "dependencies": {
+    "@capacitor/cli": "^7.0.0",
+    "@capacitor/core": "^7.0.0",
+    "@capacitor/ios": "^7.0.0"
+  }
+}

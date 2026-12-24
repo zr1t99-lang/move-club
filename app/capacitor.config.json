@@ -1,0 +1,12 @@
+{
+  "appId": "com.doongames.moveclub",
+  "appName": "Move Club",
+  "webDir": "www",
+  "backgroundColor": "#080c24",
+  "ios": {
+    "contentInset": "never",
+    "scrollEnabled": false,
+    "allowsLinkPreview": false,
+    "backgroundColor": "#080c24"
+  }
+}
