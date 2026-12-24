@@ -115,12 +115,14 @@ jobs:
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
           TEAM: ${{ secrets.APPLE_TEAM_ID }}
         run: |
+          set -o pipefail
+          # Archive unsigned, then let the export sign it for the App Store (cloud signing, no device needed).
           for v in ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8 TEAM; do [ -n "${!v}" ] || { echo "Missing secret: $v"; exit 1; }; done
           KEY=$RUNNER_TEMP/AuthKey.p8; printf '%s\n' "$ASC_KEY_P8" > $KEY
           AUTH="-allowProvisioningUpdates -authenticationKeyPath $KEY -authenticationKeyID $ASC_KEY_ID -authenticationKeyIssuerID $ASC_ISSUER_ID"
           xcodebuild $PROJ -scheme App -configuration Release -destination 'generic/platform=iOS' -archivePath $RUNNER_TEMP/App.xcarchive \
-            DEVELOPMENT_TEAM=$TEAM CODE_SIGN_STYLE=Automatic PRODUCT_BUNDLE_IDENTIFIER=$APP_ID MARKETING_VERSION=$VERSION CURRENT_PROJECT_VERSION=$BUILD \
-            $AUTH archive | tail -n 30
+            DEVELOPMENT_TEAM=$TEAM PRODUCT_BUNDLE_IDENTIFIER=$APP_ID MARKETING_VERSION=$VERSION CURRENT_PROJECT_VERSION=$BUILD \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" archive | tail -n 30
           cat > $RUNNER_TEMP/export.plist <<EOF
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
