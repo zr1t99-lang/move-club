@@ -28,7 +28,7 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 60
     env:
-      APP_ID: com.doongames.moveclub
+      APP_ID: com.doonstudios.moveclub
       VERSION: '1.0'
       BUILD: ${{ github.run_number }}
     steps:
